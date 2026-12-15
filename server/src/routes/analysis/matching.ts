@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import {
   ANALYSIS_ERRORS,
-  AUTO_CHUNK_SIZE,
   BULLET_PREFIX,
   JSON_EXPORT_INDENT,
   MANUAL_ZIP_CHUNK_SIZE,
@@ -16,13 +15,12 @@ import {
 import { requireApiKey, requireMode, requireSearch } from '../../analysis/guards.js';
 import { resolveCriteriaThreshold, runJevMatching } from '../../analysis/jevEngine.js';
 import { ZIP_FILES, numberedFile } from '../../analysis/manualZip.js';
-import { ask } from '../../analysis/llm.js';
+import { runMatching } from '../../analysis/matching.js';
 import { mergeResults, parseMatchingResponse } from '../../analysis/parse.js';
 import {
   PATTERNS_EXAMPLE_JSON,
   buildChunkListings,
   buildManualZipInstructions,
-  buildMatchingPrompt,
 } from '../../analysis/prompts.js';
 import { ANALYZE_PY_PATH, descriptionMap, toPromptListing } from '../../analysis/promptData.js';
 import { chunk } from '../../utils.js';
@@ -61,23 +59,7 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
       getLogger('analysis').info({ searchId: id, mode, threshold, model: response.model, usage: response.usage }, 'Jev: прогін мінусів/плюсів');
       return response;
     }
-    const descriptions = descriptionMap(listings);
-
-    const results: AnalyzedListing[] = [];
-    const errors: string[] = [];
-
-    for (const batch of chunk(listings, AUTO_CHUNK_SIZE)) {
-      const prompt = buildMatchingPrompt(criteria, batch.map(toPromptListing), mode);
-      try {
-        const raw = await ask(prompt, req.body);
-        results.push(...parseMatchingResponse(raw, descriptions, criteria));
-      } catch (err) {
-        errors.push(errorMessage(err));
-      }
-    }
-
-    const response: AnalyzeResponse = { results, errors };
-    return response;
+    return runMatching(criteria, mode, listings, req.body);
   });
 
   // Ручний пакет для безкоштовного чату: ZIP з prompt.txt + descriptions/chunk-NNN.json.

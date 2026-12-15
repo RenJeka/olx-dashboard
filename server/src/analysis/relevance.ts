@@ -6,7 +6,7 @@ import { AUTO_CHUNK_SIZE, RELEVANCE_PROXIMITY_WINDOW } from './constants.js';
 import { hasApiKey } from './config.js';
 import { ask } from './llm.js';
 import { buildChunkListings, type PromptListing } from './prompts.js';
-import { chunk } from '../utils.js';
+import { runBatched } from '../utils.js';
 import { normalizeForMatch, stripHtml } from './text.js';
 import {
   FORBID_RESEARCH,
@@ -16,7 +16,6 @@ import {
   packageContents,
   resultLine,
 } from './manualZip.js';
-import { errorMessage } from '../errors.js';
 import { extractJson, unwrapList } from './json.js';
 
 /** Спільні правила класифікації (інлайн-промпт + ZIP-інструкція). */
@@ -268,19 +267,9 @@ export async function runRelevance(
   }
 
   const { candidates, rejected } = prefilterCandidates(target, listings, aliases);
-  const results: RelevanceItem[] = [...rejected];
-  const errors: string[] = [];
-
-  for (const batch of chunk(candidates, AUTO_CHUNK_SIZE)) {
-    const prompt = buildRelevancePrompt(target, batch, aliases);
-    const validIds = batch.map((l) => l.id);
-    try {
-      const raw = await ask(prompt, { model });
-      results.push(...parseRelevanceResponse(raw, validIds));
-    } catch (err) {
-      errors.push(errorMessage(err));
-    }
-  }
-
-  return { results, errors };
+  const { results, errors } = await runBatched(candidates, AUTO_CHUNK_SIZE, async (batch) => {
+    const raw = await ask(buildRelevancePrompt(target, batch, aliases), { model });
+    return parseRelevanceResponse(raw, batch.map((l) => l.id));
+  });
+  return { results: [...rejected, ...results], errors };
 }
