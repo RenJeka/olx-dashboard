@@ -50,7 +50,15 @@ export async function withScanRun<T>(
   abortFlags.set(searchId, false);
   const shouldAbort = (): boolean => abortFlags.get(searchId) === true;
 
-  const runId = await insertScanRun(searchId, new Date().toISOString(), kind);
+  let runId: number;
+  try {
+    runId = await insertScanRun(searchId, new Date().toISOString(), kind);
+  } catch (err) {
+    // Запис запуску не вдався (БД недоступна) — тіло не почнеться і finally нижче не спрацює:
+    // знімаємо прапорець тут, інакше isAnyScanRunning() лишався б true до рестарту процесу (B2).
+    abortFlags.delete(searchId);
+    throw err;
+  }
 
   // Прогрес — best-effort: callback лишається синхронним (void), запис fire-and-forget із
   // ковтанням помилки. Деталі прогресу косметичні (поллінг scan-status раз на 1.5 с), тож

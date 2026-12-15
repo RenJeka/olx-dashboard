@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { dbAll, dbRun } from '../db/db.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { db, dbAll, dbRun } from '../db/db.js';
 import { createSearch, resetDb } from '../test/db.js';
 import { INTERRUPTED_SCAN_ERROR, closeInterruptedScanRuns } from './scanRunLifecycle.js';
 
@@ -73,6 +73,22 @@ describe('withScanRun', () => {
     const [row] = await dbAll<RunRow & { sub_done: number | null }>('SELECT * FROM scan_runs');
     expect(row).toMatchObject({ error: 'boom', stage: null, sub_done: null });
     expect(row?.finished_at).not.toBeNull();
+    expect(isAnyScanRunning()).toBe(false);
+  });
+});
+
+describe('withScanRun — запис запуску не вдався (B2)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('прапорець скану не лишається: isAnyScanRunning() → false, тіло не виконується', async () => {
+    const { withScanRun } = await import('./scanRunLifecycle.js');
+    const { isAnyScanRunning } = await import('./abortControl.js');
+    vi.spyOn(db, 'execute').mockRejectedValueOnce(new Error('insert failed'));
+    const body = vi.fn(async () => 'done');
+
+    await expect(withScanRun(searchId, 'normal', body)).rejects.toThrow('insert failed');
+
+    expect(body).not.toHaveBeenCalled();
     expect(isAnyScanRunning()).toBe(false);
   });
 });
