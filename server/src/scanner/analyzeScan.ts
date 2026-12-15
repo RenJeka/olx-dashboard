@@ -14,7 +14,8 @@ import type {
   PriceBucketSummary,
   RawListing,
 } from '../types.js';
-import { loadSearch, dedupeQueries } from './searchLoader.js';
+import { requireScanSearch, dedupeQueries } from './searchLoader.js';
+import { GoneError } from '../errors.js';
 import {
   graphqlFetcher,
   htmlFetcher,
@@ -38,6 +39,9 @@ import { cachePlans, cleanupExpiredPlans, isAnalysisFresh, takeCachedPlan } from
 // (docs/plans/old/two-phase-deep-scan.md). Аналітична фаза (analyzeScan) виконує лише probe
 // (root + межі ціни + бісекція) і кешує SplitPlan-и на сервері — runDeepScanFromPlan
 // довершує збір за тим самим планом, не повторюючи жодного probe-запиту. Кеш планів — planCache.ts.
+
+/** План глибокого скану протерміновано або не знайдено (HTTP 410). */
+export const PLAN_STALE_ERROR = 'План застарів або не знайдено — повторіть аналіз';
 
 /**
  * Обробляє один варіант query в циклі analyze-скану: probe + агрегація метрик.
@@ -157,10 +161,7 @@ async function analyzeVariant(
  * на стадії `runDeepScanFromPlan`, якщо повторна спроба теж впаде.
  */
 export async function analyzeScan(searchId: number, options?: { deep?: boolean }): Promise<ScanPlan> {
-  const search = await loadSearch(searchId);
-  if (!search) {
-    throw new Error(`Search ${searchId} не знайдено`);
-  }
+  const search = await requireScanSearch(searchId);
 
   cleanupExpiredPlans();
 
@@ -316,7 +317,7 @@ function estimateRunRequests(plan: SplitPlan): number {
  * Якщо швидкого in-memory плану під токеном уже немає (TTL-edge, перезапуск сервера або повторний
  * запуск), але аналіз ще «свіжий» за часом (`isAnalysisFresh`) — робимо повний глибокий скан
  * із повторним зондуванням (`runScan deep`). Тільки коли аналіз справді протермінований (> TTL) —
- * зрозуміла помилка «повторіть аналіз».
+ * зрозуміла помилка «повторіть аналіз» (`GoneError`, 410).
  */
 export async function runDeepScanFromPlan(searchId: number, planToken: string): Promise<ScanResult> {
   const cached = takeCachedPlan(planToken, searchId);
@@ -325,13 +326,10 @@ export async function runDeepScanFromPlan(searchId: number, planToken: string): 
     if (lastAnalyze && isAnalysisFresh(lastAnalyze.finished_at)) {
       return runScan(searchId, { deep: true });
     }
-    throw new Error('План застарів або не знайдено — повторіть аналіз');
+    throw new GoneError(PLAN_STALE_ERROR);
   }
 
-  const search = await loadSearch(searchId);
-  if (!search) {
-    throw new Error(`Search ${searchId} не знайдено`);
-  }
+  const search = await requireScanSearch(searchId);
 
   return withScanRun(searchId, 'deep', async (ctx) => {
     // Інкрементальне збереження: зібране flush-иться в БД по ходу скану, щоб збій

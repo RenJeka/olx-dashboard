@@ -17,6 +17,8 @@ import {
 } from '../scraper/constants.js';
 import type { VerifyResult } from '../types.js';
 import { withScanRun } from './scanRunLifecycle.js';
+import { scanSearchNotFoundMessage } from './searchLoader.js';
+import { NotFoundError } from '../errors.js';
 
 /** Сторінок за один verify-прохід (P1+P2 разом) — той самий порядок, що DEEP_SAFETY_CAP. */
 const VERIFY_PAGE_CAP = 50;
@@ -74,7 +76,7 @@ function appendVerifyNote(note: string, marker: string): string {
  */
 export async function runVerify(searchId: number): Promise<VerifyResult> {
   if (!(await searchExists(searchId))) {
-    throw new Error(`Search ${searchId} не знайдено`);
+    throw new NotFoundError(scanSearchNotFoundMessage(searchId));
   }
 
   return withScanRun(searchId, 'verify', async (ctx) => {

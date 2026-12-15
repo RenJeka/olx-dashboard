@@ -1,4 +1,5 @@
 import { getSearchScanRow } from '../db/repos/searches.js';
+import { NotFoundError } from '../errors.js';
 import type { SearchConfig, ApiFilters } from '../types.js';
 
 /** Пошук для скану: рядок `searches` → SearchConfig (JSON-поля розібрано; битий JSON → порожнє). */
@@ -31,6 +32,18 @@ export async function loadSearch(id: number): Promise<SearchConfig | null> {
     querySynonyms,
     baseCategoryId: row.base_category_id,
   };
+}
+
+/** Текст помилки скану невідомого пошуку (HTTP 404). */
+export function scanSearchNotFoundMessage(searchId: number): string {
+  return `Search ${searchId} не знайдено`;
+}
+
+/** Пошук для скану або `NotFoundError` (404), якщо його немає. */
+export async function requireScanSearch(id: number): Promise<SearchConfig> {
+  const search = await loadSearch(id);
+  if (!search) throw new NotFoundError(scanSearchNotFoundMessage(id));
+  return search;
 }
 
 /** Дедуплікація варіантів query (case-insensitive), порожні відкидаються. */
