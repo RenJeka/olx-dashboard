@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { api } from './base';
 import type { Listing, ListingDetails, ListingPatch, FilterOptions } from '../types';
 import { LISTING_DETAILS_CHUNK } from '../constants';
@@ -77,6 +77,11 @@ export function useListingSearch(
   });
 }
 
+/** Замінює в кеші списку оголошень один рядок (решта рядків і їхній порядок — без змін). */
+function setListingRow(qc: QueryClient, queryKey: QueryKey, id: number, update: (listing: Listing) => Listing) {
+  qc.setQueryData<Listing[]>(queryKey, (old) => old?.map((listing) => (listing.id === id ? update(listing) : listing)));
+}
+
 interface UpdateListingVars {
   id: number;
   searchId: number;
@@ -95,23 +100,19 @@ export function useUpdateListing() {
     onMutate: async ({ id, searchId, patch }: UpdateListingVars) => {
       const queryKey = ['listings', searchId];
       await qc.cancelQueries({ queryKey });
-      const previous = qc.getQueryData<Listing[]>(queryKey);
-      qc.setQueryData<Listing[]>(queryKey, (old) =>
-        old?.map((listing) =>
-          listing.id === id
-            ? {
-                ...listing,
-                ...patch,
-                status_source: patch.status !== undefined ? 'manual' : listing.status_source,
-                miss_count: patch.status !== undefined ? 0 : listing.miss_count,
-              }
-            : listing,
-        ),
-      );
+      // Знімок лише цього рядка: паралельні правки інших рядків (масова зміна статусу) відкат не зачіпає.
+      const previous = qc.getQueryData<Listing[]>(queryKey)?.find((listing) => listing.id === id);
+      setListingRow(qc, queryKey, id, (listing) => ({
+        ...listing,
+        ...patch,
+        status_source: patch.status !== undefined ? 'manual' : listing.status_source,
+        miss_count: patch.status !== undefined ? 0 : listing.miss_count,
+      }));
       return { previous, queryKey };
     },
-    onError: (err, _vars, context) => {
-      if (context) qc.setQueryData(context.queryKey, context.previous);
+    onError: (err, { id }, context) => {
+      const previous = context?.previous;
+      if (context && previous) setListingRow(qc, context.queryKey, id, () => previous);
       // Спільний id: масова зміна статусу з кількома збоями дає один тост, а не по тосту на рядок.
       showErrorToast(LISTING_UPDATE_ERROR, err, 'listing-update-error');
     },
@@ -120,9 +121,7 @@ export function useUpdateListing() {
     // таблицю й скидає позицію скролу/порядок рядків. Рядок оновлюється на місці,
     // тому сортування та позиція користувача зберігаються.
     onSuccess: (updated, { id, searchId }) => {
-      qc.setQueryData<Listing[]>(['listings', searchId], (old) =>
-        old?.map((listing) => (listing.id === id ? updated : listing)),
-      );
+      setListingRow(qc, ['listings', searchId], id, () => updated);
     },
   });
 }
