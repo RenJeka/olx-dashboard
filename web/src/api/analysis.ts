@@ -250,11 +250,13 @@ export function useCommitAnalysis() {
         onProgress,
       );
     },
-    onSettled: (_data, _err, { searchId }) => {
-      qc.invalidateQueries({ queryKey: qk.listings(searchId) });
-      // Плюси/мінуси для фільтрів живуть у FilterOptions.
-      qc.invalidateQueries({ queryKey: qk.filterOptions(searchId) });
-    },
+    // Повернений проміс: виклик завершується після перезапиту (тост «збережено» — уже з новими даними).
+    onSettled: (_data, _err, { searchId }) =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: qk.listings(searchId) }),
+        // Плюси/мінуси для фільтрів живуть у FilterOptions.
+        qc.invalidateQueries({ queryKey: qk.filterOptions(searchId) }),
+      ]),
   });
 }
 

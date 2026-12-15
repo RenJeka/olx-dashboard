@@ -111,8 +111,9 @@ export function usePatchSearch() {
     mutationFn: ({ searchId, patch }: { searchId: number; patch: SearchPatch }) =>
       api<SearchPatchResult>(`/api/searches/${searchId}`, { method: 'PATCH', json: patch }),
     onSuccess: (_data, { searchId, patch }) => {
-      qc.invalidateQueries({ queryKey: qk.searches() });
-      if (patch.local_filters !== undefined) qc.invalidateQueries({ queryKey: qk.listings(searchId) });
+      if (patch.local_filters !== undefined) void qc.invalidateQueries({ queryKey: qk.listings(searchId) });
+      // Повернений проміс: виклик завершується після перезапиту списку пошуків (діалог закривається з новими даними).
+      return qc.invalidateQueries({ queryKey: qk.searches() });
     },
   });
 }

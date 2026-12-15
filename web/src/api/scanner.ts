@@ -50,7 +50,9 @@ export function useAnalyzeScan() {
       api<ScanPlan>(`/api/searches/${searchId}/scan/analyze${deep ? '?deep=true' : ''}`, {
         method: 'POST',
       }),
-    onSuccess: (_plan, { searchId }) => qc.invalidateQueries({ queryKey: qk.lastAnalysis(searchId) }),
+    onSuccess: (_plan, { searchId }) => {
+      void qc.invalidateQueries({ queryKey: qk.lastAnalysis(searchId) });
+    },
   });
 }
 
