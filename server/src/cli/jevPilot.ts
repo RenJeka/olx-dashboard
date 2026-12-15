@@ -32,7 +32,8 @@ import {
 } from '../analysis/jev.js';
 import { chatWithUsage } from '../analysis/openrouter.js';
 import { parseMatchingResponse } from '../analysis/parse.js';
-import { descriptionMap, chunk } from '../analysis/promptData.js';
+import { descriptionMap } from '../analysis/promptData.js';
+import { chunk } from '../utils.js';
 import { buildChunkListings, buildMatchingPrompt, type ChunkListing, type PromptListing } from '../analysis/prompts.js';
 import { buildRelevancePrompt, parseRelevanceResponse, prefilterCandidates } from '../analysis/relevance.js';
 import { parseBullets } from '../analysis/text.js';

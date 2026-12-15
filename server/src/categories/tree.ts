@@ -12,6 +12,7 @@ import {
 } from '../db/repos/categories.js';
 import { parseLocalFilters } from '../scraper/localFilters.js';
 import type { CategoryNode } from '../types.js';
+import { chunk } from '../utils.js';
 
 /** Розмір чанка id у `SELECT … WHERE id IN (…)` (ліміт SQLite на змінні). */
 const SELECT_CHUNK = 400;
@@ -27,8 +28,8 @@ export async function upsertCategories(nodes: CategoryNode[]): Promise<number> {
   // Turso-економія: читаємо лише рядки, чиї id є у вхідному наборі (а не всю таблицю).
   const ids = [...new Set(nodes.map((n) => n.id))];
   const before = new Map<number, CategoryRow>();
-  for (let i = 0; i < ids.length; i += SELECT_CHUNK) {
-    for (const r of await listCategoryRowsByIds(ids.slice(i, i + SELECT_CHUNK))) before.set(r.id, r);
+  for (const part of chunk(ids, SELECT_CHUNK)) {
+    for (const r of await listCategoryRowsByIds(part)) before.set(r.id, r);
   }
 
   // Вхідний parentId=null (facet без предка) не затирає збережений непорожній parent_id.

@@ -20,9 +20,9 @@ import { buildChunkListings } from '../analysis/prompts.js';
 import {
   RELEVANCE_MERGE_PY_PATH,
   RELEVANCE_VERIFY_PY_PATH,
-  chunk,
   toPromptListing,
 } from '../analysis/promptData.js';
+import { chunk } from '../utils.js';
 import {
   getRelevanceAliases,
   getRelevanceTarget,

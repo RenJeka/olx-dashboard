@@ -16,7 +16,7 @@ import {
 } from '../analysis/constants.js';
 import { requireApiKey, requireSearch } from '../analysis/guards.js';
 import { ZIP_EMPTY_RESULT, ZIP_FILES, numberedFile } from '../analysis/manualZip.js';
-import { chunk } from '../analysis/promptData.js';
+import { chunk } from '../utils.js';
 import { commitAiPicks, listPickCandidates } from '../db/repos/analysis.js';
 import { BadRequestError, errorMessage } from '../errors.js';
 import type { PickCandidate, PickItem, PickResult } from '../types.js';

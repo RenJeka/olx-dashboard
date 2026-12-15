@@ -6,7 +6,7 @@ import { AUTO_CHUNK_SIZE, RELEVANCE_PROXIMITY_WINDOW } from './constants.js';
 import { hasApiKey } from './config.js';
 import { ask } from './llm.js';
 import { buildChunkListings, type PromptListing } from './prompts.js';
-import { chunk } from './promptData.js';
+import { chunk } from '../utils.js';
 import { normalizeForMatch, stripHtml } from './text.js';
 import {
   FORBID_RESEARCH,

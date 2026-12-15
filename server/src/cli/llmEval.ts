@@ -21,7 +21,8 @@ import {
 } from '../analysis/llmEval.js';
 import { chatWithUsage, type ChatUsage } from '../analysis/openrouter.js';
 import { excludeOppositeCriteria, parseCriteriaResponse, parseMatchingResponse } from '../analysis/parse.js';
-import { chunk, descriptionMap, toPromptListing } from '../analysis/promptData.js';
+import { descriptionMap, toPromptListing } from '../analysis/promptData.js';
+import { chunk } from '../utils.js';
 import { buildCriteriaPrompt, buildMatchingPrompt, pickSample } from '../analysis/prompts.js';
 import { getSearchAnalysisRow, listAnalysisListings } from '../db/repos/analysis.js';
 import type { AnalysisMode } from '../types.js';
