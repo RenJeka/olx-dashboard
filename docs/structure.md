@@ -367,7 +367,7 @@ olx-dashboard/
         │   ├── analysis.ts       # AI аналіз, relevance, aiPicks
         │   └── index.ts          # barrel-файл експорту типів
         └── utils/                # тести чистих функцій — поруч: <модуль>.test.ts (docs/development.md §7)
-            ├── format.ts         # хелпери форматування (ціна, дата/відносний час, чистка HTML-опису)
+            ├── format.ts         # хелпери форматування (ціна, дата/відносний час, чистка HTML-опису, вартість AI — formatAiUsage/sumAiUsage)
             ├── scanRun.ts        # isUserAbort(), describeScanResult() (тости скану), estimateDeepScan() (оцінка діапазонів/запитів/хвилин)
             ├── scanToast.ts      # toastScanResult()/toastScanFailure() — тости підсумку й збою скану, перевірки, аналізу
             ├── status.ts         # STATUS_LABELS, STATUS_COLORS (re-export із theme/palette), isMutedStatus()
@@ -375,7 +375,7 @@ olx-dashboard/
             ├── aiScope.ts        # єдине джерело обсягу AI (AiScope all/tab/selected/candidates, getScopeIds/Counts, getDefaultScope, buildScopeLabel)
             ├── storage.ts        # збереження/завантаження стану сортування та розмірів колонок таблиці у localStorage
             ├── text.ts           # escapeRegExp() — спільне для HighlightText та підсвітки evidence
-            ├── array.ts          # chunk() — клієнтське чанкування запитів/записів
+            ├── array.ts          # chunk() — клієнтське чанкування; runInChunks() — послідовні запити порціями з прогресом
             ├── download.ts       # downloadBlob()/downloadText() — завантаження файлів (експорт, ручний пакет)
             ├── clipboard.ts      # copyToClipboard() — копіювання + toast «Скопійовано»
             ├── olxCategoryTree.ts # дерево категорій OLX з плоского списку: індекс, предки, шлях, пошук, плаский показ

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk } from './keys';
 import { api, apiBlob } from './base';
 import { downloadBlob } from '../utils/download';
-import { chunk } from '../utils/array';
+import { runInChunks } from '../utils/array';
 import { COMMIT_CHUNK } from '../constants';
 import type {
   AnalysisStatus,
@@ -239,15 +239,16 @@ export function useCommitAnalysis() {
       merge: 'append' | 'replace';
       onProgress?: (done: number) => void;
     }) => {
-      let done = 0;
-      for (const batch of chunk(items, COMMIT_CHUNK)) {
-        await api<{ updated: number }>('/api/listings/analyze/commit', {
-          method: 'POST',
-          json: { mode, items: batch, model, source, merge },
-        });
-        done += batch.length;
-        onProgress?.(done);
-      }
+      await runInChunks(
+        items,
+        COMMIT_CHUNK,
+        (batch) =>
+          api<{ updated: number }>('/api/listings/analyze/commit', {
+            method: 'POST',
+            json: { mode, items: batch, model, source, merge },
+          }),
+        onProgress,
+      );
     },
     onSettled: (_data, _err, { searchId }) => {
       qc.invalidateQueries({ queryKey: qk.listings(searchId) });

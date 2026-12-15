@@ -4,3 +4,24 @@ export function chunk<T>(arr: T[], size: number): T[][] {
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
   return out;
 }
+
+/**
+ * Послідовно обробляє `items` порціями по `size` (один запит на порцію, без паралелі — щадить сервер і ліміти AI).
+ * `onProgress(done)` — скільки елементів уже оброблено; перша помилка зупиняє обробку. Повертає відповіді порцій
+ * у їхньому порядку.
+ */
+export async function runInChunks<T, R>(
+  items: T[],
+  size: number,
+  fn: (batch: T[]) => Promise<R>,
+  onProgress?: (done: number) => void,
+): Promise<R[]> {
+  const out: R[] = [];
+  let done = 0;
+  for (const batch of chunk(items, size)) {
+    out.push(await fn(batch));
+    done += batch.length;
+    onProgress?.(done);
+  }
+  return out;
+}

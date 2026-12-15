@@ -13,6 +13,7 @@ import {
   parsePriceRange,
   pluralUk,
   stripDescriptionHtml,
+  sumAiUsage,
 } from './format';
 
 // Рядок на виході — і є результат цих функцій, тож порівнюємо його цілком. Пробіли-розділювачі розрядів
@@ -96,6 +97,21 @@ describe('format', () => {
       name: 'formatAiUsage — запити й вартість із чотирма знаками',
       run: () => formatAiUsage({ requests: 120, cost: 0.00421 }),
       expected: expect.stringMatching(/120.*\$0\.0042$/),
+    },
+  ]);
+});
+
+describe('sumAiUsage', () => {
+  runCases([
+    {
+      name: 'sumAiUsage — складає запити й вартість порцій, порція без usage — нуль',
+      run: () => sumAiUsage([{ usage: { requests: 2, cost: 0.5 } }, {}, { usage: { requests: 3, cost: 0.25 } }]),
+      expected: { requests: 5, cost: 0.75 },
+    },
+    {
+      name: 'sumAiUsage — порожній список — нулі',
+      run: () => sumAiUsage([]),
+      expected: { requests: 0, cost: 0 },
     },
   ]);
 });

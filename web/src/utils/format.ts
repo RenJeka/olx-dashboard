@@ -1,4 +1,4 @@
-import type { Listing } from '../types';
+import type { AiUsage, Listing } from '../types';
 import { DISPLAY_LOCALE, DISPLAY_TIME_ZONE } from '../constants';
 
 /**
@@ -148,6 +148,14 @@ export function stripDescriptionHtml(html: string | null): string {
 }
 
 /** Опис вартості прогону Jev для тосту: «Jev: 120 запитів · $0.0042». */
-export function formatAiUsage(usage: { requests: number; cost: number }): string {
+export function formatAiUsage(usage: AiUsage): string {
   return `Jev: ${usage.requests} запитів · $${usage.cost.toFixed(4)}`;
+}
+
+/** Сумарна вартість прогону з кількох порцій (відповідь без `usage` — нуль). */
+export function sumAiUsage(parts: { usage?: AiUsage }[]): AiUsage {
+  return parts.reduce(
+    (sum, { usage }) => ({ requests: sum.requests + (usage?.requests ?? 0), cost: sum.cost + (usage?.cost ?? 0) }),
+    { requests: 0, cost: 0 },
+  );
 }
