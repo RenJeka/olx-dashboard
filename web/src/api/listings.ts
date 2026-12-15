@@ -2,6 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './base';
 import type { Listing, ListingDetails, ListingPatch, FilterOptions } from '../types';
 import { LISTING_DETAILS_CHUNK } from '../constants';
+import { showErrorToast } from '../utils/toast';
+
+/** Заголовок тосту, коли зміна оголошення не збереглася (оптимістичну правку відкочено). */
+export const LISTING_UPDATE_ERROR = 'Зміну оголошення не збережено';
 
 export function useListings(searchId: number | null) {
   return useQuery({
@@ -106,8 +110,10 @@ export function useUpdateListing() {
       );
       return { previous, queryKey };
     },
-    onError: (_err, _vars, context) => {
+    onError: (err, _vars, context) => {
       if (context) qc.setQueryData(context.queryKey, context.previous);
+      // Спільний id: масова зміна статусу з кількома збоями дає один тост, а не по тосту на рядок.
+      showErrorToast(LISTING_UPDATE_ERROR, err, 'listing-update-error');
     },
     // Точкове оновлення кешу відповіддю сервера (авторитетні поля: status_source,
     // miss_count тощо) БЕЗ invalidate — інакше повний рефетч списку «перевантажує»
