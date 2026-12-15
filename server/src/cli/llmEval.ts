@@ -59,7 +59,8 @@ async function run(): Promise<void> {
   const tag = arg('tag');
   if (!Number.isFinite(searchId) || !tag) throw new Error('Потрібні --search <id> і --tag <назва>');
   if (!hasApiKey()) throw new Error('OPENROUTER_API_KEY не налаштовано');
-  const models = (arg('models') ?? `${DEFAULT_MODEL},${HAIKU_MODEL}`).split(',').map((m) => m.trim()).filter(Boolean);
+  // Без дублів: типова модель може збігатися з HAIKU_MODEL — інакше та сама модель міряється двічі.
+  const models = [...new Set((arg('models') ?? `${DEFAULT_MODEL},${HAIKU_MODEL}`).split(',').map((m) => m.trim()).filter(Boolean))];
   const runs = Number(arg('runs') ?? 2);
   const listingsN = Number(arg('listings') ?? 20);
   const budget = new Budget(Number(arg('budget') ?? 0.15));
