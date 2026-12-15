@@ -2,44 +2,23 @@ import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import {
   ANALYSIS_ERRORS,
-  DEFAULT_MODEL,
   JSON_EXPORT_INDENT,
   MANUAL_ZIP_CHUNK_SIZE,
   MAX_ANALYZE_IDS,
 } from '../analysis/constants.js';
 import { requireApiKey, requireSearch } from '../analysis/guards.js';
 import { ZIP_EMPTY_RESULT, ZIP_FILES, numberedFile } from '../analysis/manualZip.js';
-import {
-  buildRelevanceZipInstructions,
-  parseRelevanceResponse,
-  prefilterCandidates,
-  runRelevance,
-} from '../analysis/relevance.js';
+import { buildRelevanceZipInstructions, runRelevance } from '../analysis/relevance.js';
 import { runJevRelevance } from '../analysis/jevEngine.js';
 import { buildChunkListings } from '../analysis/prompts.js';
-import {
-  RELEVANCE_MERGE_PY_PATH,
-  RELEVANCE_VERIFY_PY_PATH,
-  toPromptListing,
-} from '../analysis/promptData.js';
+import { RELEVANCE_MERGE_PY_PATH, RELEVANCE_VERIFY_PY_PATH } from '../analysis/promptData.js';
 import { chunk } from '../utils.js';
-import {
-  getRelevanceAliases,
-  getRelevanceTarget,
-  listAnalysisListings,
-  setRelevanceTarget,
-  commitRelevance,
-} from '../db/repos/analysis.js';
+import { commitRelevance, getRelevanceTarget, setRelevanceTarget } from '../db/repos/analysis.js';
 import { BadRequestError, errorMessage } from '../errors.js';
 import { getLogger } from '../logger.js';
+import { loadRelevanceScope, mergeRelevanceImport, resolveRelevanceTarget } from '../services/relevance.js';
 import type { RelevanceItem, RelevanceResponse } from '../types.js';
 import { parseIds, sendZip, type ZipEntry } from './http.js';
-
-/** Цільовий товар із тіла запиту (з фолбеком на збережений/query). */
-async function resolveTarget(searchId: number, raw?: string): Promise<string> {
-  const trimmed = (raw ?? '').trim();
-  return trimmed || (await getRelevanceTarget(searchId));
-}
 
 export async function relevanceRoutes(app: FastifyInstance): Promise<void> {
   // Цільовий товар (передзаповнюється query, якщо ще не збережений).
@@ -62,10 +41,8 @@ export async function relevanceRoutes(app: FastifyInstance): Promise<void> {
     '/api/searches/:id/relevance/preview',
     async (req) => {
       const { id } = await requireSearch(Number(req.params.id));
-      const target = await resolveTarget(id, req.body.target);
-      const aliases = await getRelevanceAliases(id);
-      const listings = await listAnalysisListings(id, parseIds(req.body.ids));
-      const { candidates, rejected } = prefilterCandidates(target, listings.map(toPromptListing), aliases);
+      const target = await resolveRelevanceTarget(id, req.body.target);
+      const { listings, candidates, rejected } = await loadRelevanceScope(id, target, parseIds(req.body.ids));
       return { total: listings.length, candidates: candidates.length, autoRejected: rejected.length };
     },
   );
@@ -78,27 +55,19 @@ export async function relevanceRoutes(app: FastifyInstance): Promise<void> {
     const { id } = await requireSearch(Number(req.params.id));
     requireApiKey();
 
-    const target = await resolveTarget(id, req.body.target);
+    const target = await resolveRelevanceTarget(id, req.body.target);
     if (!target) throw new BadRequestError(ANALYSIS_ERRORS.NO_TARGET);
-    const aliases = await getRelevanceAliases(id);
-
     const ids = parseIds(req.body.ids);
     if (ids.length > MAX_ANALYZE_IDS) throw new BadRequestError(ANALYSIS_ERRORS.TOO_MANY_IDS);
 
-    const listings = await listAnalysisListings(id, ids);
+    const { aliases, listings } = await loadRelevanceScope(id, target, ids);
     try {
       if (req.body.engine === 'jev') {
-        const result = await runJevRelevance(target, listings.map(toPromptListing), aliases);
+        const result = await runJevRelevance(target, listings, aliases);
         getLogger('relevance').info({ searchId: id, model: result.model, usage: result.usage }, 'Jev: прогін релевантності');
         return result satisfies RelevanceResponse;
       }
-      const result = await runRelevance(
-        target,
-        listings.map(toPromptListing),
-        req.body.model ?? DEFAULT_MODEL,
-        aliases,
-      );
-      return result satisfies RelevanceResponse;
+      return (await runRelevance(target, listings, req.body.model, aliases)) satisfies RelevanceResponse;
     } catch (err) {
       return reply.code(500).send({ error: errorMessage(err) });
     }
@@ -110,13 +79,10 @@ export async function relevanceRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const { id } = await requireSearch(Number(req.params.id));
 
-      const target = await resolveTarget(id, req.body.target);
+      const target = await resolveRelevanceTarget(id, req.body.target);
       if (!target) throw new BadRequestError(ANALYSIS_ERRORS.NO_TARGET);
-      const aliases = await getRelevanceAliases(id);
-
-      const listings = await listAnalysisListings(id, parseIds(req.body.ids));
       // У ZIP кладемо лише кандидатів (відсіяні евристикою додаються при import).
-      const { candidates } = prefilterCandidates(target, listings.map(toPromptListing), aliases);
+      const { aliases, candidates } = await loadRelevanceScope(id, target, parseIds(req.body.ids));
 
       const entries: ZipEntry[] = [
         { name: ZIP_FILES.PROMPT, content: buildRelevanceZipInstructions(target, aliases) },
@@ -143,32 +109,16 @@ export async function relevanceRoutes(app: FastifyInstance): Promise<void> {
   app.post<{
     Params: { id: string };
     Body: { raw?: string; accumulated?: RelevanceItem[]; ids?: number[]; target?: string };
-  }>('/api/searches/:id/relevance/import', async (req, reply) => {
+  }>('/api/searches/:id/relevance/import', async (req) => {
     const { id } = await requireSearch(Number(req.params.id));
     if (!req.body.raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
 
-    const target = await resolveTarget(id, req.body.target);
-    const aliases = await getRelevanceAliases(id);
-    const listings = await listAnalysisListings(id, parseIds(req.body.ids));
-    const { rejected } = prefilterCandidates(target, listings.map(toPromptListing), aliases);
-    const validIds = listings.map((l) => l.id);
-
-    let parsed: RelevanceItem[];
-    try {
-      parsed = parseRelevanceResponse(req.body.raw, validIds);
-    } catch (err) {
-      return reply.code(400).send({ error: errorMessage(err) });
-    }
-
-    // Порядок мержу: накопичене → евристичні відсіяні → вердикти ШІ (останні перемагають).
-    const byId = new Map<number, RelevanceItem>();
-    for (const item of Array.isArray(req.body.accumulated) ? req.body.accumulated : []) {
-      byId.set(item.id, item);
-    }
-    for (const item of rejected) byId.set(item.id, item);
-    for (const item of parsed) byId.set(item.id, item);
-
-    const response: RelevanceResponse = { results: Array.from(byId.values()), errors: [] };
+    const target = await resolveRelevanceTarget(id, req.body.target);
+    const scope = await loadRelevanceScope(id, target, parseIds(req.body.ids));
+    const response: RelevanceResponse = {
+      results: mergeRelevanceImport(req.body.raw, req.body.accumulated, scope),
+      errors: [],
+    };
     return response;
   });
 
