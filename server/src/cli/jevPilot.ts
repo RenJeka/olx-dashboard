@@ -6,8 +6,7 @@
 //                        [--max-aliases N] [--out <dir>]   # синонімів у питанні Jev; тека звіту
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { hasApiKey } from '../analysis/config.js';
+import { arg, dataDir, requireApiKeyOrExit } from '../cliArgs.js';
 import {
   AUTO_CHUNK_SIZE,
   DEFAULT_MODEL,
@@ -68,16 +67,10 @@ interface Sample {
   listings: SampleListing[];
 }
 
-const PILOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'jev-pilot');
+const PILOT_DIR = dataDir('jev-pilot');
 const THRESHOLDS = [0.3, 0.5, 0.7, 0.9];
 const ALL_VARIANTS = ['L', 'A1s', 'A1f', 'A2', 'B', 'UK'] as const;
 type Variant = (typeof ALL_VARIANTS)[number];
-
-function arg(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  const i = argv.indexOf(`--${name}`);
-  return i !== -1 && i + 1 < argv.length ? argv[i + 1] : undefined;
-}
 
 function jsonArray(text: string | null): string[] {
   try {
@@ -288,10 +281,7 @@ async function main(): Promise<void> {
     await exportSample(Number(exportId), Number(arg('limit') ?? 200), arg('sample') ?? join(PILOT_DIR, 'sample.json'));
     return;
   }
-  if (!hasApiKey()) {
-    console.error('Немає OPENROUTER_API_KEY у server/.env — пілот не може викликати Jev/LLM.');
-    process.exit(1);
-  }
+  requireApiKeyOrExit('Немає OPENROUTER_API_KEY у server/.env — пілот не може викликати Jev/LLM.');
   const samplePath = arg('sample') ?? join(PILOT_DIR, 'sample.json');
   const outDir = arg('out') ?? PILOT_DIR;
   const limit = Number(arg('limit') ?? Infinity);

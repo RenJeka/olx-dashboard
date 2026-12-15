@@ -6,7 +6,7 @@
 //   npm run llm:eval -- report <run.json> [<run.json> …] [--labels <file>]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { arg, dataDir } from '../cliArgs.js';
 import { hasApiKey } from '../analysis/config.js';
 import { AUTO_CHUNK_SIZE, DEFAULT_MODEL, DEFAULT_SAMPLE_SIZE, OPPOSITE_MODE, isMode } from '../analysis/constants.js';
 import { resolveEffectiveCriteria } from '../analysis/baseCriteria.js';
@@ -27,15 +27,9 @@ import { buildCriteriaPrompt, buildMatchingPrompt, pickSample } from '../analysi
 import { getSearchAnalysisRow, listAnalysisListings } from '../db/repos/analysis.js';
 import type { AnalysisMode } from '../types.js';
 
-const EVAL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'llm-eval');
+const EVAL_DIR = dataDir('llm-eval');
 const MODES: AnalysisMode[] = ['cons', 'pros'];
 const HAIKU_MODEL = 'anthropic/claude-haiku-5.5';
-
-function arg(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  const i = argv.indexOf(`--${name}`);
-  return i !== -1 && i + 1 < argv.length ? argv[i + 1] : undefined;
-}
 
 /** Запобіжник бюджету: наступний виклик не стартує, якщо фактично витрачене + найдорожчий виклик > ліміту. */
 class Budget {

@@ -1,20 +1,13 @@
 // CLI-скан без UI: npm run scan -- --search <id> [--deep|--verify]
 import { initDb } from '../db/db.js';
 import { runScan, runVerify } from '../scanner/index.js';
+import { arg, hasFlag } from '../cliArgs.js';
 
-function parseSearchId(argv: string[]): number | null {
-  const idx = argv.indexOf('--search');
-  if (idx === -1 || idx + 1 >= argv.length) return null;
-  const id = Number(argv[idx + 1]);
-  return Number.isFinite(id) ? id : null;
-}
+const searchId = Number(arg('search'));
+const deep = hasFlag('deep');
+const verify = hasFlag('verify');
 
-const argv = process.argv.slice(2);
-const searchId = parseSearchId(argv);
-const deep = argv.includes('--deep');
-const verify = argv.includes('--verify');
-
-if (searchId === null) {
+if (!Number.isFinite(searchId)) {
   console.error('Вкажи пошук: npm run scan -- --search <id> [--deep|--verify]');
   process.exit(1);
 }

@@ -3,9 +3,8 @@
 // fetch — тож бачимо саме те, що шле прод, а не копію логіки. Лише SELECT, у БД нічого не пише.
 //   npm run jev:probe -- --search <id> [--top 5 | --ids 12,34] [--mode cons|pros] [--no-aliases] [--threshold 0.7] [--out <file>]
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { hasApiKey } from '../analysis/config.js';
+import { dirname } from 'node:path';
+import { arg, dataDir, hasFlag, requireApiKeyOrExit } from '../cliArgs.js';
 import { JEV_DECISIONS_URL, MATCHING_DESC_SLICE, isMode } from '../analysis/constants.js';
 import { criterionKey, listingState } from '../analysis/jev.js';
 import { resolveCriteriaThreshold, runJevMatching } from '../analysis/jevEngine.js';
@@ -35,11 +34,6 @@ interface Captured {
   response: string;
 }
 
-function arg(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
-
 /** Обгортає глобальний fetch: тіла запитів/відповідей до Decisions API складаються в `sink`. */
 function captureDecisions(sink: Captured[]): void {
   const realFetch = globalThis.fetch;
@@ -64,10 +58,7 @@ async function main(): Promise<void> {
     console.error('Використання: npm run jev:probe -- --search <id> [--top N | --ids a,b] [--mode cons|pros] [--no-aliases] [--threshold 0.7] [--out <file>]');
     process.exit(1);
   }
-  if (!hasApiKey()) {
-    console.error('Немає OPENROUTER_API_KEY у server/.env — Jev недоступний.');
-    process.exit(1);
-  }
+  requireApiKeyOrExit('Немає OPENROUTER_API_KEY у server/.env — Jev недоступний.');
   const search = await dbGet<SearchCriteriaRow & { query: string }>(
     'SELECT query, analysis_criteria, base_category_id, base_disabled FROM searches WHERE id = ?',
     [searchId],
@@ -79,7 +70,7 @@ async function main(): Promise<void> {
   // Категорії «в аналізі» (базові + власні, як в аналізі); --no-aliases — питання лише з назвою
   // (порівняння з «назва + приклади»).
   const criteria = enabledGroups((await resolveEffectiveCriteria(search)).config, mode);
-  const withAliases = !process.argv.includes('--no-aliases');
+  const withAliases = !hasFlag('no-aliases');
   const threshold = resolveCriteriaThreshold(arg('threshold') === undefined ? undefined : Number(arg('threshold')));
   // Пункт збереженого аналізу → назва категорії (старі прогони могли писати синонім).
   const toCategory = aliasMap(criteria);
@@ -150,7 +141,7 @@ async function main(): Promise<void> {
     };
   });
 
-  const out = arg('out') ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'jev-pilot', `probe-${searchId}-${mode}.json`);
+  const out = arg('out') ?? dataDir('jev-pilot', `probe-${searchId}-${mode}.json`);
   const report = {
     createdAt: new Date().toISOString(),
     search: { id: searchId, query: search.query },
