@@ -22,7 +22,7 @@ import {
   serializeBaseDisabled,
 } from './baseCriteria.js';
 import { ANALYSIS_ERRORS, isMode } from './constants.js';
-import { parseCriteriaConfig, phraseKey, serializeCriteriaConfig } from './criteria.js';
+import { parseCriteriaConfig, phraseKey, phraseKeys, phrasesOf, serializeCriteriaConfig } from './criteria.js';
 import {
   filterActive,
   parseRemapOps,
@@ -119,7 +119,7 @@ export async function remapCategoryCriteria(
   const own: CriteriaConfig = sets.find((s) => s.categoryId === id)?.config ?? { cons: [], pros: [] };
 
   // `from` — лише власні пункти (назва чи синонім); пункт предка змінюється в самому предку.
-  const ownKeys = new Set(own[mode].flatMap((g) => [g.name, ...g.aliases]).map(phraseKey));
+  const ownKeys = phraseKeys(own[mode]);
   const inheritedKeys = baseKeys(
     mergeBaseCriteria({ cons: [], pros: [] }, sets.filter((s) => s.categoryId !== id), { cons: [], pros: [] }),
     mode,
@@ -133,7 +133,7 @@ export async function remapCategoryCriteria(
 
   // Синонім у `from` означає весь пункт: підміняємо його назвою пункту (planRemap збігає лише за назвою).
   const canonical = new Map<string, string>();
-  for (const g of own[mode]) for (const p of [g.name, ...g.aliases]) canonical.set(phraseKey(p), g.name);
+  for (const g of own[mode]) for (const p of phrasesOf(g)) canonical.set(phraseKey(p), g.name);
   const resolved = ops.map((op) => ({ ...op, from: op.from.map((f) => canonical.get(phraseKey(f)) ?? f) }));
 
   const { groups, steps } = planRemapSteps(own[mode], resolved);

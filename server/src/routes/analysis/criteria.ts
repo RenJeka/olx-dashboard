@@ -16,7 +16,7 @@ import {
   retainAbsorbedOwn,
   serializeBaseDisabled,
 } from '../../analysis/baseCriteria.js';
-import { parseCriteriaConfig, phraseKey, serializeCriteriaConfig } from '../../analysis/criteria.js';
+import { parseCriteriaConfig, phraseKey, phrasesOf, serializeCriteriaConfig } from '../../analysis/criteria.js';
 import { ask } from '../../analysis/llm.js';
 import { excludeOppositeCriteria, parseCriteriaResponse, parseGroupSuggestions } from '../../analysis/parse.js';
 import { remapSearchCriteria } from '../../analysis/criteriaRemap.js';
@@ -75,7 +75,7 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
       if (search.base_category_id !== null && groups.length >= 2) {
         // Власний пункт, поглинутий базовим (збіг формулювань), — уже базовий: не пропонуємо.
         const locked = baseKeys((await resolveEffectiveCriteria(search)).config, mode);
-        groups = groups.filter((g) => ![g.name, ...g.aliases].some((p) => locked.has(phraseKey(p))));
+        groups = groups.filter((g) => !phrasesOf(g).some((p) => locked.has(phraseKey(p))));
       }
       if (groups.length < 2) return { groups: [] };
       requireApiKey();

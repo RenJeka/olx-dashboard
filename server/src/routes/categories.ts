@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { applyCriteriaBody, loadBaseSets, loadCategoryChain, mergeBaseCriteria } from '../analysis/baseCriteria.js';
 import { BASE_CRITERIA_DRAFT, OPPOSITE_MODE } from '../analysis/constants.js';
-import { parseCriteriaConfig, phraseKey, serializeCriteriaConfig } from '../analysis/criteria.js';
+import { parseCriteriaConfig, phraseKey, phraseKeys, serializeCriteriaConfig } from '../analysis/criteria.js';
 import { CATEGORY_NOT_FOUND, remapCategoryCriteria } from '../analysis/criteriaRemap.js';
 import { requireApiKey, requireMode } from '../analysis/guards.js';
 import { ask } from '../analysis/llm.js';
@@ -111,7 +111,7 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
 
     try {
       const raw = await ask(prompt, req.body);
-      const taken = new Set(existing.flatMap((g) => [g.name, ...g.aliases]).map(phraseKey));
+      const taken = phraseKeys(existing);
       // Без ліміту парсера: наявні пункти на початку відповіді не мають скорочувати чернетку.
       const fresh = parseCriteriaResponse(raw, Infinity).filter((c) => !taken.has(phraseKey(c)));
       return { criteria: excludeOppositeCriteria(fresh, opposite).slice(0, BASE_CRITERIA_DRAFT) };

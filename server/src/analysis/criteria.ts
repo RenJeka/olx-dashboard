@@ -73,6 +73,16 @@ export function enabledGroups(config: CriteriaConfig, mode: AnalysisMode): Crite
   return config[mode].filter((g) => g.enabled);
 }
 
+/** Назва й синоніми пункту. */
+export function phrasesOf(g: CriterionGroup): string[] {
+  return [g.name, ...g.aliases];
+}
+
+/** Ключі (phraseKey) усіх формулювань пунктів — назв і синонімів. */
+export function phraseKeys(groups: CriterionGroup[]): Set<string> {
+  return new Set(groups.flatMap(phrasesOf).map(phraseKey));
+}
+
 /** Мапа «формулювання (назва чи синонім, ключ phraseKey) → назва категорії». */
 export function aliasMap(groups: CriterionGroup[]): Map<string, string> {
   const map = new Map<string, string>();

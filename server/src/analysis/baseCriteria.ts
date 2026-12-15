@@ -7,7 +7,7 @@ import { ancestorIds } from '../categories/tree.js';
 import { getSearchCriteriaRow } from '../db/repos/analysis.js';
 import { listBaseCriteria, listCategoryChainRows } from '../db/repos/categories.js';
 import type { AnalysisMode, CategoryNode, CriteriaConfig, CriterionBase, CriterionGroup } from '../types.js';
-import { cleanCriterion, normalizeGroups, parseCriteriaConfig, phraseKey } from './criteria.js';
+import { cleanCriterion, normalizeGroups, parseCriteriaConfig, phraseKey, phraseKeys, phrasesOf } from './criteria.js';
 
 const MODES: AnalysisMode[] = ['cons', 'pros'];
 
@@ -72,7 +72,7 @@ export function mergeBaseCriteria(own: CriteriaConfig, bases: BaseSet[], disable
     const owner = new Map<string, CriterionGroup>();
 
     const add = (g: CriterionGroup, base: CriterionBase | null) => {
-      const phrases = [g.name, ...g.aliases];
+      const phrases = phrasesOf(g);
       const hit = phrases.map((p) => owner.get(phraseKey(p))).find((x) => x !== undefined);
       if (hit) {
         // Вимкнений власний пункт, поглинутий базовим, вимикає й базовий (наступний PUT перенесе це в base_disabled).
@@ -111,11 +111,6 @@ export function mergeBaseCriteria(own: CriteriaConfig, bases: BaseSet[], disable
     out[mode] = items;
   }
   return out;
-}
-
-/** Назва й синоніми пункту. */
-function phrasesOf(g: CriterionGroup): string[] {
-  return [g.name, ...g.aliases];
 }
 
 /**
@@ -194,7 +189,7 @@ export function retainAbsorbedOwn(
     // Формулювання (phraseKey) базового пункту → чи він увімкнений у пошуку.
     const baseEnabled = new Map<string, boolean>();
     for (const g of inherited[mode]) for (const p of phrasesOf(g)) baseEnabled.set(phraseKey(p), g.enabled);
-    const present = new Set(own[mode].flatMap(phrasesOf).map(phraseKey));
+    const present = phraseKeys(own[mode]);
     const kept: CriterionGroup[] = [];
     for (const g of stored[mode]) {
       if (present.has(phraseKey(g.name))) continue;
@@ -268,11 +263,5 @@ export async function getEffectiveCriteria(searchId: number): Promise<EffectiveC
 
 /** Формулювання (phraseKey) базових пунктів ефективного списку режиму — назви й синоніми. */
 export function baseKeys(config: CriteriaConfig, mode: AnalysisMode): Set<string> {
-  const keys = new Set<string>();
-  for (const g of config[mode]) {
-    if (!g.base) continue;
-    keys.add(phraseKey(g.name));
-    g.aliases.forEach((a) => keys.add(phraseKey(a)));
-  }
-  return keys;
+  return phraseKeys(config[mode].filter((g) => g.base));
 }
