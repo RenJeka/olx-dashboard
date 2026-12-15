@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api, apiBlob } from './base';
 import { downloadBlob } from '../utils/download';
 import { chunk } from '../utils/array';
@@ -20,7 +21,7 @@ import type {
 /** Статус авто-режиму (наявність ключа OpenRouter) + дефолтна модель. */
 export function useAnalysisStatus() {
   return useQuery({
-    queryKey: ['analysis-status'],
+    queryKey: qk.analysisStatus(),
     queryFn: () => api<AnalysisStatus>('/api/analysis/status'),
     staleTime: 5 * 60 * 1000,
   });
@@ -29,7 +30,7 @@ export function useAnalysisStatus() {
 /** Категорії критеріїв пошуку (cons/pros; docs/plans/old/criteria-categories.md). */
 export function useSavedCriteria(searchId: number | null) {
   return useQuery({
-    queryKey: ['criteria', searchId],
+    queryKey: qk.criteria(searchId),
     queryFn: () => api<CriteriaResponse>(`/api/searches/${searchId}/criteria`),
     enabled: searchId != null,
   });
@@ -108,7 +109,7 @@ export function useSaveCriteria() {
         method: 'PUT',
         json: { cons, pros },
       }),
-    onSuccess: (data, { searchId }) => qc.setQueryData(['criteria', searchId], data),
+    onSuccess: (data, { searchId }) => qc.setQueryData(qk.criteria(searchId), data),
   });
 }
 
@@ -141,13 +142,13 @@ export function useRemapCriteria() {
       }),
     onSuccess: (data, { searchId }) => {
       // Відповідь remap — без `category`: зберегти її з кешу (інакше рядок категорії зникне до перезапиту).
-      qc.setQueryData<CriteriaResponse>(['criteria', searchId], (prev) => ({
+      qc.setQueryData<CriteriaResponse>(qk.criteria(searchId), (prev) => ({
         ...data.criteria,
         category: prev?.category ?? null,
       }));
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
-      qc.invalidateQueries({ queryKey: ['filter-options', searchId] });
-      qc.invalidateQueries({ queryKey: ['searches'] });
+      qc.invalidateQueries({ queryKey: qk.listings(searchId) });
+      qc.invalidateQueries({ queryKey: qk.filterOptions(searchId) });
+      qc.invalidateQueries({ queryKey: qk.searches() });
     },
   });
 }
@@ -249,9 +250,9 @@ export function useCommitAnalysis() {
       }
     },
     onSettled: (_data, _err, { searchId }) => {
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
+      qc.invalidateQueries({ queryKey: qk.listings(searchId) });
       // Плюси/мінуси для фільтрів живуть у FilterOptions.
-      qc.invalidateQueries({ queryKey: ['filter-options', searchId] });
+      qc.invalidateQueries({ queryKey: qk.filterOptions(searchId) });
     },
   });
 }

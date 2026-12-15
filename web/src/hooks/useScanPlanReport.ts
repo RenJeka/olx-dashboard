@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../api';
 import { toaster } from '../components/ui/toaster';
 import { SCAN_PLAN_TTL_MIN } from '../constants';
@@ -20,7 +19,6 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
   const [planValid, setPlanValid] = useState(true);
   const [analyzedAt, setAnalyzedAt] = useState<string | null>(null);
 
-  const qc = useQueryClient();
   const analyze = useAnalyzeScan();
   const runPlanMutation = useRunScanPlan();
   // Останній збережений аналіз — підвантажуємо при відкритому діалозі (для перегляду без зондування).
@@ -57,7 +55,6 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
           setPlanValid(true);
           setAnalyzedAt(new Date().toISOString());
           setReportOpen(true);
-          qc.invalidateQueries({ queryKey: ['last-analysis', searchId] });
         },
         onError: (err) => toastScanFailure(err, 'Аналіз зупинено', 'Помилка аналізу'),
         onSettled: () => setScanKind(null),
@@ -76,8 +73,6 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
         onSuccess: (r) => {
           toastScanResult(r, true);
           setScanPlan(null);
-          // План одноразовий — після запуску збережений аналіз стає невалідним для повторного run.
-          qc.invalidateQueries({ queryKey: ['last-analysis', searchId] });
         },
         onError: (err) => {
           // Сервер відповідає 410 Gone, коли план застарів або вже використаний.

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api, apiBlob } from './base';
 import { downloadBlob } from '../utils/download';
 import type { PickItem, PickResult } from '../types';
@@ -55,6 +56,6 @@ export function useCommitAiPicks() {
         json: { picks },
       }),
     onSuccess: (_data, { searchId }) =>
-      qc.invalidateQueries({ queryKey: ['listings', searchId] }),
+      qc.invalidateQueries({ queryKey: qk.listings(searchId) }),
   });
 }

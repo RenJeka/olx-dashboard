@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
 import type { Listing, ListingDetails, ListingPatch, FilterOptions } from '../types';
 import { LISTING_DETAILS_CHUNK } from '../constants';
@@ -9,7 +10,7 @@ export const LISTING_UPDATE_ERROR = 'Зміну оголошення не збе
 
 export function useListings(searchId: number | null) {
   return useQuery({
-    queryKey: ['listings', searchId],
+    queryKey: qk.listings(searchId),
     queryFn: () => api<Listing[]>(`/api/searches/${searchId}/listings`),
     enabled: searchId != null,
   });
@@ -18,7 +19,7 @@ export function useListings(searchId: number | null) {
 /** Повний опис і галерея одного оголошення — на вимогу (підказка, діалог, галерея). */
 export function useListingDetails(id: number | null) {
   return useQuery({
-    queryKey: ['listing-details', id],
+    queryKey: qk.listingDetails(id),
     queryFn: () => api<ListingDetails>(`/api/listings/${id}/details`),
     enabled: id != null,
     staleTime: Infinity,
@@ -29,7 +30,7 @@ export function useListingDetails(id: number | null) {
 /** Те саме пакетом (крок перегляду AI-майстра) → Map id → деталі; великий набір — кількома запитами. */
 export function useListingsDetails(searchId: number | null, ids: number[]) {
   return useQuery({
-    queryKey: ['listings-details', searchId, ids],
+    queryKey: qk.listingsDetails(searchId, ids),
     queryFn: async () => {
       const chunks: number[][] = [];
       for (let i = 0; i < ids.length; i += LISTING_DETAILS_CHUNK) chunks.push(ids.slice(i, i + LISTING_DETAILS_CHUNK));
@@ -59,7 +60,7 @@ export function useListingSearch(
 ) {
   const q = query.trim();
   return useQuery({
-    queryKey: ['listing-search', searchId, q, scope.inTitle, scope.inDescription],
+    queryKey: qk.listingSearch(searchId, q, scope.inTitle, scope.inDescription),
     queryFn: async () => {
       const params = new URLSearchParams({
         q,
@@ -98,7 +99,7 @@ export function useUpdateListing() {
         json: patch,
       }),
     onMutate: async ({ id, searchId, patch }: UpdateListingVars) => {
-      const queryKey = ['listings', searchId];
+      const queryKey = qk.listings(searchId);
       await qc.cancelQueries({ queryKey });
       // Знімок лише цього рядка: паралельні правки інших рядків (масова зміна статусу) відкат не зачіпає.
       const previous = qc.getQueryData<Listing[]>(queryKey)?.find((listing) => listing.id === id);
@@ -121,7 +122,7 @@ export function useUpdateListing() {
     // таблицю й скидає позицію скролу/порядок рядків. Рядок оновлюється на місці,
     // тому сортування та позиція користувача зберігаються.
     onSuccess: (updated, { id, searchId }) => {
-      setListingRow(qc, ['listings', searchId], id, () => updated);
+      setListingRow(qc, qk.listings(searchId), id, () => updated);
     },
   });
 }
@@ -129,7 +130,7 @@ export function useUpdateListing() {
 /** Варіанти для фільтрів "Місто"/"Продавець" у Drawer локальних фільтрів. */
 export function useFilterOptions(searchId: number, enabled: boolean) {
   return useQuery({
-    queryKey: ['filter-options', searchId],
+    queryKey: qk.filterOptions(searchId),
     queryFn: () => api<FilterOptions>(`/api/searches/${searchId}/filter-options`),
     enabled,
   });

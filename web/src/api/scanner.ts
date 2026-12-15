@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
 import type { ScanResult, ScanStatus, VerifyResult, ScanPlan, LastAnalysis } from '../types';
 
@@ -7,10 +8,10 @@ import type { ScanResult, ScanStatus, VerifyResult, ScanPlan, LastAnalysis } fro
  * пошуків (`searches.visible_total_count`) і фасети категорій (FilterOptions), які сервер теж оновлює.
  */
 function invalidateAfterScan(qc: QueryClient, searchId: number) {
-  qc.invalidateQueries({ queryKey: ['listings', searchId] });
-  qc.invalidateQueries({ queryKey: ['search-stats', searchId] });
-  qc.invalidateQueries({ queryKey: ['searches'] });
-  qc.invalidateQueries({ queryKey: ['filter-options', searchId] });
+  qc.invalidateQueries({ queryKey: qk.listings(searchId) });
+  qc.invalidateQueries({ queryKey: qk.searchStats(searchId) });
+  qc.invalidateQueries({ queryKey: qk.searches() });
+  qc.invalidateQueries({ queryKey: qk.filterOptions(searchId) });
 }
 
 export function useScan() {
@@ -41,12 +42,14 @@ export function useVerify() {
  * лише зондування + бісекція, повертає звіт ScanPlan для ScanPlanReportDialog.
  */
 export function useAnalyzeScan() {
+  const qc = useQueryClient();
   return useMutation({
     mutationKey: ['scan-analyze'],
     mutationFn: ({ searchId, deep = true }: { searchId: number; deep?: boolean }) =>
       api<ScanPlan>(`/api/searches/${searchId}/scan/analyze${deep ? '?deep=true' : ''}`, {
         method: 'POST',
       }),
+    onSuccess: (_plan, { searchId }) => qc.invalidateQueries({ queryKey: qk.lastAnalysis(searchId) }),
   });
 }
 
@@ -60,14 +63,18 @@ export function useRunScanPlan() {
         method: 'POST',
         json: { planToken },
       }),
-    onSuccess: (_data, { searchId }) => invalidateAfterScan(qc, searchId),
+    onSuccess: (_data, { searchId }) => {
+      invalidateAfterScan(qc, searchId);
+      // План одноразовий — після запуску збережений аналіз стає невалідним для повторного run.
+      qc.invalidateQueries({ queryKey: qk.lastAnalysis(searchId) });
+    },
   });
 }
 
 /** Поллінг прогресу глибокого скану (раз на ~1.5с, поки enabled). */
 export function useScanStatus(searchId: number | null, enabled: boolean) {
   return useQuery({
-    queryKey: ['scan-status', searchId],
+    queryKey: qk.scanStatus(searchId),
     queryFn: () => api<ScanStatus>(`/api/searches/${searchId}/scan-status`),
     enabled: enabled && searchId != null,
     refetchInterval: 1500,
@@ -89,7 +96,7 @@ export function useStopScan() {
  */
 export function useLastAnalysis(searchId: number | null, enabled: boolean) {
   return useQuery({
-    queryKey: ['last-analysis', searchId],
+    queryKey: qk.lastAnalysis(searchId),
     queryFn: async (): Promise<LastAnalysis | null> => {
       try {
         return await api<LastAnalysis>(`/api/searches/${searchId}/last-analysis`);

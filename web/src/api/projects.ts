@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
 import type { Project, Search } from '../types';
 
 export function useProjects() {
   return useQuery({
-    queryKey: ['projects'],
+    queryKey: qk.projects(),
     queryFn: () => api<Project[]>('/api/projects'),
   });
 }
@@ -17,7 +18,7 @@ export function useCreateProject() {
         method: 'POST',
         json: { name },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects() }),
   });
 }
 
@@ -29,7 +30,7 @@ export function useUpdateProject() {
         method: 'PATCH',
         json: { name },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects() }),
   });
 }
 
@@ -39,9 +40,9 @@ export function useDeleteProject() {
     mutationFn: (projectId: number) =>
       api<{ deleted: boolean }>(`/api/projects/${projectId}`, { method: 'DELETE' }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['projects'] });
+      qc.invalidateQueries({ queryKey: qk.projects() });
       // Видалення проєкту відв'язує пошуки → список пошуків теж міг змінитись.
-      qc.invalidateQueries({ queryKey: ['searches'] });
+      qc.invalidateQueries({ queryKey: qk.searches() });
     },
   });
 }
@@ -54,7 +55,7 @@ export function useReorderProjects() {
         method: 'POST',
         json: { direction },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects() }),
   });
 }
 
@@ -67,6 +68,6 @@ export function useAssignSearchToProject() {
         method: 'PATCH',
         json: { project_id: projectId },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
 import { useListings } from './listings';
 import { computeListingStats } from '../utils/searchStats';
@@ -14,7 +15,7 @@ import type {
 
 export function useSearches() {
   return useQuery({
-    queryKey: ['searches'],
+    queryKey: qk.searches(),
     queryFn: () => api<Search[]>('/api/searches'),
   });
 }
@@ -38,7 +39,7 @@ export function useCreateSearch() {
         },
       });
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }
 
@@ -48,8 +49,8 @@ export function useDeleteSearch() {
     mutationFn: (searchId: number) =>
       api<{ deleted: boolean }>(`/api/searches/${searchId}`, { method: 'DELETE' }),
     onSuccess: (_data, searchId) => {
-      qc.invalidateQueries({ queryKey: ['searches'] });
-      qc.removeQueries({ queryKey: ['listings', searchId] });
+      qc.invalidateQueries({ queryKey: qk.searches() });
+      qc.removeQueries({ queryKey: qk.listings(searchId) });
     },
   });
 }
@@ -62,7 +63,7 @@ export function useReorderSearches() {
         method: 'POST',
         json: { direction },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }
 
@@ -74,7 +75,7 @@ export function useReorderSearches() {
  */
 export function useSearchStats(searchId: number | null) {
   const lastScanQuery = useQuery({
-    queryKey: ['search-stats', searchId],
+    queryKey: qk.searchStats(searchId),
     queryFn: () => api<LastScanResponse>(`/api/searches/${searchId}/stats`),
     enabled: searchId != null,
   });
@@ -110,7 +111,7 @@ export function useUpdateSearch() {
         method: 'PATCH',
         json: { name, query, api_filters, query_synonyms },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }
 
@@ -123,7 +124,7 @@ export function useArchiveSearch() {
         method: 'PATCH',
         json: { archived: archived ? 1 : 0 },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }
 
@@ -137,8 +138,8 @@ export function useUpdateSearchFilters() {
         json: { local_filters },
       }),
     onSuccess: (_data, { searchId }) => {
-      qc.invalidateQueries({ queryKey: ['searches'] });
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
+      qc.invalidateQueries({ queryKey: qk.searches() });
+      qc.invalidateQueries({ queryKey: qk.listings(searchId) });
     },
   });
 }

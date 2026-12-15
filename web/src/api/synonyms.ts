@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
 import type { Search } from '../types';
 
@@ -41,6 +42,6 @@ export function useUpdateSearchSynonyms() {
         method: 'PATCH',
         json: { query_synonyms: querySynonyms },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }

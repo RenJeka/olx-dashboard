@@ -365,7 +365,7 @@ flowchart LR
   (щоб не перезавантажувати весь список оголошень при кожному фокусі вікна; дані оновлюються
   явно через скан/мутації з точковою інвалідацією). Локальні `staleTime` (`useSession` —
   `Infinity`, `useAnalysisStatus` — 5 хв) перекривають ці дефолти.
-- `api/*.ts` (реекспорт — `api/index.ts`; fetch-обгортка — `api/base.ts`) — TanStack Query хуки: `useSearches`, `useCreateSearch`,
+- `api/*.ts` (реекспорт — `api/index.ts`; fetch-обгортка — `api/base.ts`; ключі кешу — `qk` з `api/keys.ts`, рядкових ключів у хуках немає) — TanStack Query хуки: `useSearches`, `useCreateSearch`,
   `useDeleteSearch`, `useReorderSearches`, `useScan`, `useVerify`, `useScanStatus`,
   `useSearchStats`, `useListings`, `useUpdateListing`, `useParamKeys`, `useUpdateSearchFilters`.
   Легка таблиця (`api/listings.ts`, `docs/plans/old/listings-light-payload.md`): `useListingDetails(id)` —

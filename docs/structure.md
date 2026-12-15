@@ -202,6 +202,7 @@ olx-dashboard/
         ├── api/
         │   ├── index.ts      # барель-експорт усіх API хуків
         │   ├── base.ts       # HTTP-клієнт: спільний request (credentials: 'include', VITE_API_BASE-префікс, тіло з `json`, подія auth:unauthorized на 401, ApiError зі статусом) → api<T> (JSON) і apiBlob (файл)
+        │   ├── keys.ts       # qk — ключі кешу TanStack Query (з id — один запис, без аргументу — префікс для інвалідації)
         │   ├── searches.ts   # CRUD пошуків, статистика
         │   ├── projects.ts   # CRUD проєктів + useAssignSearchToProject (docs/plans/old/projects.md)
         │   ├── listings.ts   # оголошення, фільтри
