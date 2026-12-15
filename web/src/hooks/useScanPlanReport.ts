@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../api';
 import { toaster } from '../components/ui/toaster';
-import { errorMessage, showErrorToast } from '../utils/toast';
 import { SCAN_PLAN_TTL_MIN } from '../constants';
-import { describeScanResult, isUserAbort } from '../utils/scanRun';
+import { toastScanFailure, toastScanResult } from '../utils/scanToast';
 import type { ScanPlan } from '../types';
 
 export type ScanKind = 'normal' | 'deep' | 'verify' | 'analyze' | null;
@@ -60,10 +59,7 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
           setReportOpen(true);
           qc.invalidateQueries({ queryKey: ['last-analysis', searchId] });
         },
-        onError: (err) =>
-          isUserAbort(err)
-            ? toaster.create({ type: 'info', title: 'Аналіз зупинено' })
-            : showErrorToast('Помилка аналізу', err),
+        onError: (err) => toastScanFailure(err, 'Аналіз зупинено', 'Помилка аналізу'),
         onSettled: () => setScanKind(null),
       },
     );
@@ -78,26 +74,23 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
       { searchId, planToken: scanPlan.planToken },
       {
         onSuccess: (r) => {
-          const { title, description } = describeScanResult(r, true);
-          toaster.create({ type: r.stopped ? 'info' : 'success', title, description });
+          toastScanResult(r, true);
           setScanPlan(null);
           // План одноразовий — після запуску збережений аналіз стає невалідним для повторного run.
           qc.invalidateQueries({ queryKey: ['last-analysis', searchId] });
         },
         onError: (err) => {
-          if (isUserAbort(err)) {
-            toaster.create({ type: 'info', title: 'Скан зупинено' });
-            return;
-          }
-          const message = errorMessage(err);
           // Сервер відповідає 410 Gone, коли план застарів або вже використаний.
-          const isStale = err instanceof ApiError && err.status === 410;
-          toaster.create({
-            type: 'error',
-            title: isStale ? 'План застарів' : 'Помилка скану',
-            description: isStale ? `Повторіть аналіз — план діє лише ${SCAN_PLAN_TTL_MIN} хвилин.` : message,
-          });
-          if (isStale) setPlanValid(false);
+          if (err instanceof ApiError && err.status === 410) {
+            toaster.create({
+              type: 'error',
+              title: 'План застарів',
+              description: `Повторіть аналіз — план діє лише ${SCAN_PLAN_TTL_MIN} хвилин.`,
+            });
+            setPlanValid(false);
+          } else {
+            toastScanFailure(err, 'Скан зупинено', 'Помилка скану');
+          }
         },
         onSettled: () => setScanKind(null),
       },

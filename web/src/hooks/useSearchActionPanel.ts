@@ -3,7 +3,8 @@ import { useScan, useVerify, useSearchStats, useScanStatus, useStopScan } from '
 import { toaster } from '../components/ui/toaster';
 import { showErrorToast } from '../utils/toast';
 import { useSettingsStore } from '../stores/settingsStore';
-import { describeScanResult, estimateDeepScan, isUserAbort } from '../utils/scanRun';
+import { estimateDeepScan } from '../utils/scanRun';
+import { toastScanFailure, toastScanResult } from '../utils/scanToast';
 import type { Search } from '../types';
 import { useScanPlanReport, type ScanKind } from './useScanPlanReport';
 
@@ -47,14 +48,8 @@ export function useSearchActionPanel(search: Search) {
     scan.mutate(
       { searchId: search.id, deep },
       {
-        onSuccess: (r) => {
-          const { title, description } = describeScanResult(r, deep);
-          toaster.create({ type: r.stopped ? 'info' : 'success', title, description });
-        },
-        onError: (err) =>
-          isUserAbort(err)
-            ? toaster.create({ type: 'info', title: 'Скан зупинено' })
-            : showErrorToast('Помилка скану', err),
+        onSuccess: (r) => toastScanResult(r, deep),
+        onError: (err) => toastScanFailure(err, 'Скан зупинено', 'Помилка скану'),
         onSettled: () => setScanKind(null),
       },
     );
@@ -78,10 +73,7 @@ export function useSearchActionPanel(search: Search) {
           description: `Перевірено ${r.checked} · живих ${r.alive} · мертвих ${r.dead} · реактивовано ${r.reactivated} · вимкнено ${r.disabled_count} · дозаповнено ${r.backfilled}`,
         });
       },
-      onError: (err) =>
-        isUserAbort(err)
-          ? toaster.create({ type: 'info', title: 'Перевірку зупинено' })
-          : showErrorToast('Помилка перевірки', err),
+      onError: (err) => toastScanFailure(err, 'Перевірку зупинено', 'Помилка перевірки'),
       onSettled: () => setScanKind(null),
     });
   }
