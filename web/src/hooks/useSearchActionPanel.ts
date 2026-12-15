@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useScan, useVerify, useSearchStats, useScanStatus, useStopScan } from '../api';
 import { toaster } from '../components/ui/toaster';
+import { showErrorToast } from '../utils/toast';
 import { useSettingsStore } from '../stores/settingsStore';
 import { describeScanResult, estimateDeepScan, isUserAbort } from '../utils/scanRun';
 import type { Search } from '../types';
@@ -53,11 +54,7 @@ export function useSearchActionPanel(search: Search) {
         onError: (err) =>
           isUserAbort(err)
             ? toaster.create({ type: 'info', title: 'Скан зупинено' })
-            : toaster.create({
-                type: 'error',
-                title: 'Помилка скану',
-                description: err instanceof Error ? err.message : String(err),
-              }),
+            : showErrorToast('Помилка скану', err),
         onSettled: () => setScanKind(null),
       },
     );
@@ -67,12 +64,7 @@ export function useSearchActionPanel(search: Search) {
   function stopScan() {
     if (!isScanning) return;
     stopMutation.mutate(search.id, {
-      onError: (err) =>
-        toaster.create({
-          type: 'error',
-          title: 'Не вдалося зупинити',
-          description: err instanceof Error ? err.message : String(err),
-        }),
+      onError: (err) => showErrorToast('Не вдалося зупинити', err),
     });
   }
 
@@ -89,11 +81,7 @@ export function useSearchActionPanel(search: Search) {
       onError: (err) =>
         isUserAbort(err)
           ? toaster.create({ type: 'info', title: 'Перевірку зупинено' })
-          : toaster.create({
-              type: 'error',
-              title: 'Помилка перевірки',
-              description: err instanceof Error ? err.message : String(err),
-            }),
+          : showErrorToast('Помилка перевірки', err),
       onSettled: () => setScanKind(null),
     });
   }

@@ -14,6 +14,7 @@ import { ProjectDeleteDialog } from './ProjectDeleteDialog';
 import { Tooltip } from '../ui/tooltip';
 import { useDeleteProject, useReorderProjects } from '../../api';
 import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
 import type { Project, Search } from '../../types';
 
 interface Props {
@@ -51,12 +52,7 @@ export function ProjectAccordionItem({
         setDeleteOpen(false);
         toaster.create({ type: 'success', title: 'Проєкт видалено', description: project.name });
       },
-      onError: (err) =>
-        toaster.create({
-          type: 'error',
-          title: 'Помилка видалення',
-          description: err instanceof Error ? err.message : String(err),
-        }),
+      onError: (err) => showErrorToast('Помилка видалення', err),
     });
   }
 

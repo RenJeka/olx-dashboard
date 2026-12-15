@@ -13,6 +13,7 @@ import {
 } from '../ui/dialog';
 import { SearchVariantsDialog } from './SearchVariantsDialog';
 import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
 import { useUpdateSearch } from '../../api';
 import { parsePriceRange } from '../../utils/format';
 import { parseSearchSynonyms } from '../../utils/searchSynonyms';
@@ -80,12 +81,7 @@ export function SearchEditDialog({ open, onOpenChange, search }: Props) {
           onOpenChange(false);
           toaster.create({ type: 'success', title: 'Пошук оновлено', description: name.trim() });
         },
-        onError: (err) =>
-          toaster.create({
-            type: 'error',
-            title: 'Помилка оновлення',
-            description: err instanceof Error ? err.message : String(err),
-          }),
+        onError: (err) => showErrorToast('Помилка оновлення', err),
       },
     );
   }

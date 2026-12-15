@@ -13,6 +13,7 @@ import {
 } from '../ui/drawer';
 import { Tooltip } from '../ui/tooltip';
 import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
 import { useFilterOptions, useUpdateSearchFilters, useListings } from '../../api';
 import { buildLocalFiltersPayload, withoutCategoryFilter } from '../../utils/localFilters';
 import { parsePriceRange, formatPriceRange } from '../../utils/format';
@@ -128,12 +129,7 @@ export function SearchFiltersDrawer({ search, open, onOpenChange }: Props) {
             title: 'Фільтри збережено',
             description: `Перераховано: ${result.filtered_out_count ?? 0} приховано`,
           }),
-        onError: (err) =>
-          toaster.create({
-            type: 'error',
-            title: 'Помилка збереження фільтрів',
-            description: err instanceof Error ? err.message : String(err),
-          }),
+        onError: (err) => showErrorToast('Помилка збереження фільтрів', err),
       },
     );
   }

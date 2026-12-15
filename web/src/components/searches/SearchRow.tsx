@@ -9,7 +9,7 @@ import { SearchVariantsDialog } from './SearchVariantsDialog';
 import { SearchEditDialog } from './SearchEditDialog';
 import { Tooltip } from '../ui/tooltip';
 import { useAssignSearchToProject, useProjects, useUpdateSearchSynonyms } from '../../api';
-import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
 import { useSearchRowActions } from '../../hooks/useSearchRowActions';
 import { formatPriceRange, parsePriceRange } from '../../utils/format';
 import { hasActiveLocalFilters } from '../../utils/localFilters';
@@ -43,12 +43,7 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
     assignProject.mutate(
       { searchId: search.id, projectId },
       {
-        onError: (err) =>
-          toaster.create({
-            type: 'error',
-            title: 'Не вдалося перемістити пошук',
-            description: err instanceof Error ? err.message : String(err),
-          }),
+        onError: (err) => showErrorToast('Не вдалося перемістити пошук', err),
       },
     );
   }

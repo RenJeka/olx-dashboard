@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../api';
 import { toaster } from '../components/ui/toaster';
+import { errorMessage, showErrorToast } from '../utils/toast';
 import { SCAN_PLAN_TTL_MIN } from '../constants';
 import { describeScanResult, isUserAbort } from '../utils/scanRun';
 import type { ScanPlan } from '../types';
@@ -62,11 +63,7 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
         onError: (err) =>
           isUserAbort(err)
             ? toaster.create({ type: 'info', title: 'Аналіз зупинено' })
-            : toaster.create({
-                type: 'error',
-                title: 'Помилка аналізу',
-                description: err instanceof Error ? err.message : String(err),
-              }),
+            : showErrorToast('Помилка аналізу', err),
         onSettled: () => setScanKind(null),
       },
     );
@@ -92,7 +89,7 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
             toaster.create({ type: 'info', title: 'Скан зупинено' });
             return;
           }
-          const message = err instanceof Error ? err.message : String(err);
+          const message = errorMessage(err);
           // Сервер відповідає 410 Gone, коли план застарів або вже використаний.
           const isStale = err instanceof ApiError && err.status === 410;
           toaster.create({

@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '../ui/dialog';
 import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
 import { useCreateProject } from '../../api';
 import { DIALOG_SIZE } from '../../theme';
 
@@ -38,12 +39,7 @@ export function ProjectCreateDialog({ open, onOpenChange }: Props) {
         onOpenChange(false);
         toaster.create({ type: 'success', title: 'Проєкт створено', description: trimmed });
       },
-      onError: (err) =>
-        toaster.create({
-          type: 'error',
-          title: 'Помилка створення',
-          description: err instanceof Error ? err.message : String(err),
-        }),
+      onError: (err) => showErrorToast('Помилка створення', err),
     });
   }
 

@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '../ui/dialog';
 import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
 import { useUpdateProject } from '../../api';
 import { DIALOG_SIZE } from '../../theme';
 import type { Project } from '../../types';
@@ -41,12 +42,7 @@ export function ProjectEditDialog({ open, onOpenChange, project }: Props) {
           onOpenChange(false);
           toaster.create({ type: 'success', title: 'Проєкт оновлено', description: trimmed });
         },
-        onError: (err) =>
-          toaster.create({
-            type: 'error',
-            title: 'Помилка оновлення',
-            description: err instanceof Error ? err.message : String(err),
-          }),
+        onError: (err) => showErrorToast('Помилка оновлення', err),
       },
     );
   }
