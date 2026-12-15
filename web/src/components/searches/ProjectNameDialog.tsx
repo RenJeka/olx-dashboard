@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Box, Button, Field, Input, Stack } from '@chakra-ui/react';
-import { LuPlus } from 'react-icons/lu';
 import {
   DialogBackdrop,
   DialogBody,
@@ -11,36 +10,42 @@ import {
   DialogRoot,
   DialogTitle,
 } from '../ui/dialog';
-import { toaster } from '../ui/toaster';
-import { showErrorToast } from '../../utils/toast';
-import { useCreateProject } from '../../api';
 import { DIALOG_SIZE } from '../../theme';
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  title: string;
+  /** Назва в полі при кожному відкритті. */
+  initialName: string;
+  placeholder?: string;
+  submitLabel: ReactNode;
+  isPending: boolean;
+  /** Обрізана непорожня назва; запит, тости й закриття — у викликача. */
+  onSubmit: (name: string) => void;
 }
 
-/** Модалка створення нового проєкту (лише назва). */
-export function ProjectCreateDialog({ open, onOpenChange }: Props) {
-  const [name, setName] = useState('');
-  const createProject = useCreateProject();
+/** Модалка з одним полем «Назва» проєкту — створення чи перейменування. */
+export function ProjectNameDialog({
+  open,
+  onOpenChange,
+  title,
+  initialName,
+  placeholder,
+  submitLabel,
+  isPending,
+  onSubmit,
+}: Props) {
+  const [name, setName] = useState(initialName);
 
   useEffect(() => {
-    if (open) setName('');
-  }, [open]);
+    if (open) setName(initialName);
+  }, [open, initialName]);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) return;
-    createProject.mutate(trimmed, {
-      onSuccess: () => {
-        onOpenChange(false);
-        toaster.create({ type: 'success', title: 'Проєкт створено', description: trimmed });
-      },
-      onError: (err) => showErrorToast('Помилка створення', err),
-    });
+    if (trimmed) onSubmit(trimmed);
   }
 
   return (
@@ -54,7 +59,7 @@ export function ProjectCreateDialog({ open, onOpenChange }: Props) {
       <DialogContent>
         <DialogCloseTrigger />
         <DialogHeader>
-          <DialogTitle>Новий проєкт</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <Box as="form" onSubmit={submit}>
           <DialogBody>
@@ -63,12 +68,7 @@ export function ProjectCreateDialog({ open, onOpenChange }: Props) {
                 <Field.Label>
                   Назва <Field.RequiredIndicator />
                 </Field.Label>
-                <Input
-                  size="sm"
-                  placeholder="напр. Телефони"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+                <Input size="sm" placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} />
               </Field.Root>
             </Stack>
           </DialogBody>
@@ -76,13 +76,8 @@ export function ProjectCreateDialog({ open, onOpenChange }: Props) {
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Скасувати
             </Button>
-            <Button
-              type="submit"
-              colorPalette="accent"
-              loading={createProject.isPending}
-              disabled={!name.trim()}
-            >
-              <LuPlus /> Створити
+            <Button type="submit" colorPalette="accent" loading={isPending} disabled={!name.trim()}>
+              {submitLabel}
             </Button>
           </DialogFooter>
         </Box>

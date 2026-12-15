@@ -9,10 +9,10 @@ import {
   LuTrash2,
 } from 'react-icons/lu';
 import { SearchRow } from './SearchRow';
-import { ProjectEditDialog } from './ProjectEditDialog';
+import { ProjectNameDialog } from './ProjectNameDialog';
 import { ConfirmDeleteDialog } from '../ConfirmDeleteDialog';
 import { Tooltip } from '../ui/tooltip';
-import { useDeleteProject, useReorderProjects } from '../../api';
+import { useDeleteProject, useReorderProjects, useUpdateProject } from '../../api';
 import { toaster } from '../ui/toaster';
 import { showErrorToast } from '../../utils/toast';
 import type { Project, Search } from '../../types';
@@ -39,11 +39,25 @@ export function ProjectAccordionItem({
 }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
   const reorderProject = useReorderProjects();
 
   function handleMove(direction: 'up' | 'down') {
     reorderProject.mutate({ projectId: project.id, direction });
+  }
+
+  function rename(name: string) {
+    updateProject.mutate(
+      { projectId: project.id, name },
+      {
+        onSuccess: () => {
+          setEditOpen(false);
+          toaster.create({ type: 'success', title: 'Проєкт оновлено', description: name });
+        },
+        onError: (err) => showErrorToast('Помилка оновлення', err),
+      },
+    );
   }
 
   function confirmDelete() {
@@ -151,7 +165,15 @@ export function ProjectAccordionItem({
         </Accordion.ItemBody>
       </Accordion.ItemContent>
 
-      <ProjectEditDialog open={editOpen} onOpenChange={setEditOpen} project={project} />
+      <ProjectNameDialog
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        title="Перейменувати проєкт"
+        initialName={project.name}
+        submitLabel="Зберегти"
+        isPending={updateProject.isPending}
+        onSubmit={rename}
+      />
       <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

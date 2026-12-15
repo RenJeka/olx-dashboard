@@ -3,7 +3,10 @@ import { Accordion, HStack, IconButton } from '@chakra-ui/react';
 import { LuArchive, LuFolderPlus, LuListChecks, LuPlus } from 'react-icons/lu';
 import { SearchGroupAccordionItem } from './SearchGroupAccordionItem';
 import { ProjectAccordionItem } from './ProjectAccordionItem';
-import { ProjectCreateDialog } from './ProjectCreateDialog';
+import { ProjectNameDialog } from './ProjectNameDialog';
+import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
+import { useCreateProject } from '../../api';
 import { Tooltip } from '../ui/tooltip';
 import { useSettingsStore } from '../../stores/settingsStore';
 import type { Project, Search } from '../../types';
@@ -34,6 +37,17 @@ export function SearchesPanel({
   onNewSearch,
 }: Props) {
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
+  const createProject = useCreateProject();
+
+  function handleCreateProject(name: string) {
+    createProject.mutate(name, {
+      onSuccess: () => {
+        setCreateProjectOpen(false);
+        toaster.create({ type: 'success', title: 'Проєкт створено', description: name });
+      },
+      onError: (err) => showErrorToast('Помилка створення', err),
+    });
+  }
   
   const expandedGroups = useSettingsStore((s) => s.expandedSearchGroups);
   const setExpandedGroups = useSettingsStore((s) => s.setExpandedSearchGroups);
@@ -183,7 +197,20 @@ export function SearchesPanel({
         )}
       </Accordion.Root>
 
-      <ProjectCreateDialog open={createProjectOpen} onOpenChange={setCreateProjectOpen} />
+      <ProjectNameDialog
+        open={createProjectOpen}
+        onOpenChange={setCreateProjectOpen}
+        title="Новий проєкт"
+        initialName=""
+        placeholder="напр. Телефони"
+        submitLabel={
+          <>
+            <LuPlus /> Створити
+          </>
+        }
+        isPending={createProject.isPending}
+        onSubmit={handleCreateProject}
+      />
     </>
   );
 }

@@ -505,16 +505,17 @@ flowchart LR
     через Portal, незалежно від Drawer/aside-обгортки).
   - `SearchesPanel.tsx` — `Accordion.Root`: секції-проєкти (`ProjectAccordionItem` на кожен
     проєкт із `useProjects()`) + «Без проєкту»/«Архів» (`SearchGroupAccordionItem`, спільний) +
-    кнопки «Новий проєкт» (`LuFolderPlus` → `ProjectCreateDialog`) і «Новий пошук». Активні пошуки
+    кнопки «Новий проєкт» (`LuFolderPlus` → `ProjectNameDialog`) і «Новий пошук». Активні пошуки
     групуються за `project_id`; усі секції розкриті за замовчуванням (`docs/plans/old/projects.md`).
   - `SearchGroupAccordionItem.tsx` — список `SearchRow` з `isFirst`/`isLast` за індексом
     (стрілки реордеру `LuChevronUp`/`LuChevronDown`, `useReorderSearches`, disabled на краях —
     лише для активних, архівні їх не показують).
   - `ProjectAccordionItem.tsx` — секція-акордеон одного проєкту: заголовок із меню проєкту
-    (`LuEllipsisVertical` → «Перейменувати»/«Видалити», `ProjectEditDialog`/`ConfirmDeleteDialog`)
+    (`LuEllipsisVertical` → «Перейменувати»/«Видалити», `ProjectNameDialog`/`ConfirmDeleteDialog`)
     і стрілками реордеру проєкту (`useReorderProjects`) ПОЗА тригером (тригер — `<button>`),
     усередині — список `SearchRow` цього проєкту.
-  - `ProjectCreateDialog.tsx`/`ProjectEditDialog.tsx` — діалоги створення/перейменування (поле «Назва»);
+  - `ProjectNameDialog.tsx` — діалог створення/перейменування (поле «Назва»; запит і тости — у `SearchesPanel` /
+    `ProjectAccordionItem`);
     видалення проєкту підтверджує спільний `components/ConfirmDeleteDialog.tsx` (пошуки переходять у
     «Без проєкту», не видаляються).
   - `SearchCreateDialog.tsx` — модалка створення пошуку (назва/запит/ціна/варіанти), відкривається кнопкою
