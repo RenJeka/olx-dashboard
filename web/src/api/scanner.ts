@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { qk } from './keys';
 import { api } from './base';
+import { SCAN_STATUS_POLL_MS } from '../constants';
 import type { ScanResult, ScanStatus, VerifyResult, ScanPlan, LastAnalysis } from '../types';
 
 /**
@@ -77,7 +78,7 @@ export function useScanStatus(searchId: number | null, enabled: boolean) {
     queryKey: qk.scanStatus(searchId),
     queryFn: () => api<ScanStatus>(`/api/searches/${searchId}/scan-status`),
     enabled: enabled && searchId != null,
-    refetchInterval: 1500,
+    refetchInterval: SCAN_STATUS_POLL_MS,
   });
 }
 

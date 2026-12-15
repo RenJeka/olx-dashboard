@@ -3,7 +3,7 @@ import { qk } from './keys';
 import { api, apiBlob } from './base';
 import { downloadBlob } from '../utils/download';
 import { runInChunks } from '../utils/array';
-import { COMMIT_CHUNK } from '../constants';
+import { COMMIT_CHUNK, RARE_DATA_STALE_TIME_MS } from '../constants';
 import type {
   AnalysisStatus,
   AnalysisEngine,
@@ -23,7 +23,7 @@ export function useAnalysisStatus() {
   return useQuery({
     queryKey: qk.analysisStatus(),
     queryFn: () => api<AnalysisStatus>('/api/analysis/status'),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RARE_DATA_STALE_TIME_MS,
   });
 }
 

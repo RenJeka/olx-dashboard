@@ -361,7 +361,7 @@ flowchart LR
 
 ## 7. Frontend
 
-- `main.tsx` — `QueryClient` з дефолтами `staleTime: 60_000` + `refetchOnWindowFocus: false`
+- `main.tsx` — `QueryClient` з дефолтами `staleTime: QUERY_STALE_TIME_MS` (60 с; часи кешу й опитування — у `constants.ts`) + `refetchOnWindowFocus: false`
   (щоб не перезавантажувати весь список оголошень при кожному фокусі вікна; дані оновлюються
   явно через скан/мутації з точковою інвалідацією). Локальні `staleTime` (`useSession` —
   `Infinity`, `useAnalysisStatus` — 5 хв) перекривають ці дефолти.

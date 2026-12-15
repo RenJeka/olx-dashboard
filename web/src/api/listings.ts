@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey 
 import { qk } from './keys';
 import { api } from './base';
 import type { Listing, ListingDetails, ListingPatch, FilterOptions } from '../types';
-import { LISTING_DETAILS_CHUNK } from '../constants';
+import { LISTING_DETAILS_CHUNK, QUERY_STALE_TIME_MS } from '../constants';
 import { showErrorToast } from '../utils/toast';
 import { chunk } from '../utils/array';
 
@@ -73,7 +73,7 @@ export function useListingSearch(
     },
     enabled: searchId != null && q !== '' && scope.inDescription,
     placeholderData: (prev) => prev,
-    staleTime: 60_000,
+    staleTime: QUERY_STALE_TIME_MS,
   });
 }
 

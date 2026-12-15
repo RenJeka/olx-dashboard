@@ -43,7 +43,7 @@ export function ScanProgressPanel({ scanKind, status, secondsPerRequest, onStop,
       <HStack justify="space-between">
         <HStack gap={2}>
           <Text textStyle="xs" fontWeight="semibold" color="accent.fg">
-            Виконується {SCAN_KIND_LABELS[scanKind] ?? scanKind} скан…
+            Виконується {SCAN_KIND_LABELS[scanKind]} скан…
           </Text>
           {status.fetch_method && (
             <Badge size="xs" colorPalette="accent" variant="subtle">

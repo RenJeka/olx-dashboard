@@ -1,4 +1,5 @@
 // Єдине джерело magic-значень фронтенду (ключі сховища, дефолти, константи LLM-аналізу).
+import type { ScanKind } from './types';
 
 // ── localStorage: ключі та дефолти ──────────────────────────────────────────
 export const SETTINGS_STORAGE_KEY = 'olx-ui-settings-v1';
@@ -82,7 +83,7 @@ export const LOCAL_FILTER_DESCRIPTIONS = {
 } as const;
 
 // ── Сканування (SearchActionPanel) ──────────────────────────────────────────
-export const SCAN_KIND_LABELS: Record<string, string> = {
+export const SCAN_KIND_LABELS: Record<ScanKind, string> = {
   normal: 'швидкий',
   deep: 'глибокий',
   verify: 'перевірка',
@@ -105,6 +106,8 @@ export const DEEP_SCAN_MAX_PAGES = 26;
 export const DEEP_SCAN_SPLIT_THRESHOLD = 1000;
 
 // ── Таблиця оголошень ────────────────────────────────────────────────────────
+/** Пауза після останнього символу в полі пошуку таблиці, перш ніж текст піде у фільтр (мс). */
+export const SEARCH_INPUT_DEBOUNCE_MS = 500;
 /** Пауза після набору перед серверним пошуком в описі (мс). */
 export const SEARCH_DEBOUNCE_MS = 400;
 /** Скільки чипів показувати в комірці «Плюси» / «Мінуси»; решта — чипом «+N» (рядок таблиці не розростається). */
@@ -125,3 +128,17 @@ export const AUTO_REFRESH_PAUSE_MIN_MS = 5000;
 export const AUTO_REFRESH_PAUSE_MAX_MS = 10000;
 /** Сегменти прогресу показуємо лише до цієї кількості — більше (напр. десятки цінових бакетів) злилося б у кашу. */
 export const SCAN_PROGRESS_MAX_SEGMENTS = 16;
+
+// ── Кеш і опитування (TanStack Query) ────────────────────────────────────────
+/** Типовий час свіжості кешу: у його межах дані не перезапитуються (дефолт QueryClient і пошук в описі). */
+export const QUERY_STALE_TIME_MS = 60_000;
+/** Свіжість даних, що змінюються рідко (статус AI-ключа, дерево категорій). */
+export const RARE_DATA_STALE_TIME_MS = 5 * 60 * 1000;
+/** Як часто опитувати прогрес активного скану (мс). */
+export const SCAN_STATUS_POLL_MS = 1500;
+/** Як часто оновлювати відкритий журнал (мс). */
+export const LOGS_POLL_MS = 5000;
+
+// ── Тости ────────────────────────────────────────────────────────────────────
+/** Скільки висить тост автооновлення без нових оголошень (мс); з новими — типова тривалість тостера. */
+export const AUTO_REFRESH_EMPTY_TOAST_MS = 3000;

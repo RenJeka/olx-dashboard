@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk } from './keys';
 import { api } from './base';
+import { LOGS_POLL_MS } from '../constants';
 import type { AppLogsResponse } from '../types';
 
 export interface LogsFilters {
@@ -22,7 +23,7 @@ export function useLogs(filters: LogsFilters, enabled: boolean) {
     queryKey: qk.appLogs(filters),
     queryFn: () => api<AppLogsResponse>(`/api/logs${qs ? `?${qs}` : ''}`),
     enabled,
-    refetchInterval: enabled ? 5000 : false,
+    refetchInterval: enabled ? LOGS_POLL_MS : false,
   });
 }
 

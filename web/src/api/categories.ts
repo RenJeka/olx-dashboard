@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { qk } from './keys';
 import { api } from './base';
+import { RARE_DATA_STALE_TIME_MS } from '../constants';
 import type {
   AnalysisMode,
   CategoryCriteriaResponse,
@@ -18,7 +19,7 @@ export function useOlxCategories(enabled = true) {
   return useQuery({
     queryKey: qk.categories(),
     queryFn: () => api<OlxCategoryItem[]>('/api/categories'),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RARE_DATA_STALE_TIME_MS,
     enabled,
   });
 }
