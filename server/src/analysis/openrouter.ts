@@ -10,6 +10,7 @@ import {
   OPENROUTER_URL,
 } from './constants.js';
 import { errorMessage } from '../errors.js';
+import { stripCodeFence } from './json.js';
 
 export interface ChatMessage {
   role: 'system' | 'user';
@@ -20,13 +21,6 @@ export interface ChatOptions {
   model: string;
   /** reasoning-режим (дефолт вимкнено) — за налаштуванням користувача. */
   reasoning?: boolean;
-}
-
-/** Знімає ```json … ``` обгортку, якщо модель її додала. */
-function stripCodeFence(text: string): string {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced ? (fenced[1] as string).trim() : trimmed;
 }
 
 /** Облік вартості виклику (OpenRouter usage accounting). */

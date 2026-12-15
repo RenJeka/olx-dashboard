@@ -17,18 +17,7 @@ import {
   resultLine,
 } from './manualZip.js';
 import { errorMessage } from '../errors.js';
-
-/** Знімає ```json … ``` обгортку й вирізає перший JSON-обʼєкт/масив (для ручних вставок). */
-function extractJson(text: string): string {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const stripped = fenced ? (fenced[1] as string).trim() : trimmed;
-  const first = stripped.search(/[[{]/);
-  if (first === -1) return stripped;
-  const last = Math.max(stripped.lastIndexOf(']'), stripped.lastIndexOf('}'));
-  if (last <= first) return stripped;
-  return stripped.slice(first, last + 1);
-}
+import { extractJson, unwrapList } from './json.js';
 
 /** Спільні правила класифікації (інлайн-промпт + ZIP-інструкція). */
 function relevanceRules(target: string, aliases: string[] = []): string {
@@ -143,11 +132,7 @@ export function parseRelevanceResponse(raw: string, validIds: number[]): Relevan
     throw new Error(`Не вдалось розпарсити відповідь AI: ${raw.slice(0, 200)}`);
   }
 
-  const arr: unknown[] = Array.isArray(parsed)
-    ? parsed
-    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { results?: unknown }).results)
-      ? (parsed as { results: unknown[] }).results
-      : [];
+  const arr = unwrapList(parsed, 'results') ?? [];
 
   const validIdSet = new Set(validIds);
   const seen = new Set<number>();
