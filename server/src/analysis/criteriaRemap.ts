@@ -9,7 +9,7 @@ import { applyStatements } from '../db/repos/batch.js';
 import { getSearchCriteriaState, searchCriteriaStatement } from '../db/repos/analysis.js';
 import { baseCriteriaStatement, listSubtreeSearches, searchColumnsStatement } from '../db/repos/categories.js';
 import { parseLocalFilters } from '../scraper/localFilters.js';
-import { recomputeFilteredOut } from '../scraper/refilter.js';
+import { recomputeFilteredOut } from '../services/refilter.js';
 import type { CriteriaConfig } from '../types.js';
 import {
   MAX_CHAIN_DEPTH,

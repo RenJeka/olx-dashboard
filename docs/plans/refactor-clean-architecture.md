@@ -189,7 +189,10 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
       `applyCoverageMisses` (один `db.batch(…, 'write')`) — у `db/repos/listings.ts`; `applyScanStatuses` — у
       `scanner/listingWrites.ts`. Атомарність закріплено тестом (усі UPDATE-и одним batch навіть понад `BATCH_CHUNK`;
       збій batch → жоден `miss_count` не змінено).
-- [ ] 6.3 `refilter.ts` → `services/` (читання/запис через репозиторій), правила фільтрів лишаються в `localFilters.ts`.
+- [x] 6.3 `refilter.ts` → `services/` (читання/запис через репозиторій), правила фільтрів лишаються в
+      `localFilters.ts`. → `services/refilter.ts`: читає `getLocalFiltersText`/`listRefilterRows`, пише
+      `updateFilteredOut` (той самий `UPDATE` через `dbBatchChunked`); тест переїхав разом із файлом (змінено лише
+      шлях імпорту).
 - [ ] 6.4 `parseBullets` (A8) → спільний модуль без залежності `scraper → analysis`.
 - [ ] 6.5 `check-layers.mjs` → строгий режим.
 - [ ] Verify: `normalizer.test.ts`, `statusEngine.test.ts`, `refilter.test.ts`, `localFilters.test.ts` зелені;

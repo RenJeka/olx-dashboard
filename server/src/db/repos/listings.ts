@@ -430,3 +430,32 @@ export async function applyCoverageMisses(misses: CoverageMiss[]): Promise<void>
   );
   if (statements.length > 0) await db.batch(statements, 'write');
 }
+
+// ── Перерахунок filtered_out після зміни local_filters (services/refilter.ts) ───────────────────
+
+/** Поля активних правил локальних фільтрів + поточний filtered_out. */
+export interface RefilterRow {
+  id: number;
+  price: number | null;
+  city: string | null;
+  seller_name: string | null;
+  pros: string | null;
+  cons: string | null;
+  category_id: number | null;
+  filtered_out: number;
+}
+
+export function listRefilterRows(searchId: number): Promise<RefilterRow[]> {
+  return dbAll<RefilterRow>(
+    // Лише поля активних правил: опис/назва/params великого пошуку — десятки МБ із Turso (S16).
+    'SELECT id, price, city, seller_name, pros, cons, category_id, filtered_out FROM listings WHERE search_id = ?',
+    [searchId],
+  );
+}
+
+/** Нові значення filtered_out — batch-ами по ≤BATCH_CHUNK (повторюваний набір, dbBatchChunked). */
+export async function updateFilteredOut(changes: { id: number; filteredOut: number }[]): Promise<void> {
+  await dbBatchChunked(
+    changes.map((c) => ({ sql: 'UPDATE listings SET filtered_out = ? WHERE id = ?', args: [c.filteredOut, c.id] })),
+  );
+}

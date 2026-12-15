@@ -4,7 +4,7 @@ import { parseBullets } from '../analysis/text.js';
 /** Поля оголошення, потрібні для оцінки локальних фільтрів. */
 export interface FilterableListing {
   // Лише для запланованих правил (стоп-слова, діапазони params — закоментовано нижче). Не читати їх
-  // з БД без потреби: описи великого пошуку — десятки МБ (S16, refilter.ts).
+  // з БД без потреби: описи великого пошуку — десятки МБ (S16, services/refilter.ts).
   title?: string | null;
   description?: string | null;
   params?: string | null;
