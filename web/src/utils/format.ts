@@ -159,3 +159,15 @@ export function sumAiUsage(parts: { usage?: AiUsage }[]): AiUsage {
     { requests: 0, cost: 0 },
   );
 }
+
+/**
+ * Скільки календарних днів минуло від `iso` до `now` за годинником браузера (0 — сьогодні, від'ємне — майбутнє).
+ * Межа дня — локальна північ, як у підсвітці свіжих дат таблиці.
+ */
+export function daysSince(iso: string, now: Date): number {
+  const day = new Date(iso);
+  const today = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  today.setHours(0, 0, 0, 0);
+  return Math.floor((today.getTime() - day.getTime()) / (1000 * 60 * 60 * 24));
+}
