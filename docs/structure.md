@@ -375,7 +375,8 @@ olx-dashboard/
             ├── aiScope.ts        # єдине джерело обсягу AI (AiScope all/tab/selected/candidates, getScopeIds/Counts, getDefaultScope, buildScopeLabel)
             ├── storage.ts        # збереження/завантаження стану сортування та розмірів колонок таблиці у localStorage
             ├── text.ts           # escapeRegExp() — спільне для HighlightText та підсвітки evidence
-            ├── array.ts          # chunk() — клієнтське чанкування; runInChunks() — послідовні запити порціями з прогресом
+            ├── array.ts          # chunk() — клієнтське чанкування; runInChunks() — послідовні запити порціями з прогресом; toggleInSet()
+            ├── criteria.ts       # критерії плюсів/мінусів: ключ формулювання, поглинання синонімів, лічильники, toggleGroupEnabled/detachGroupAlias/matchesCriterionFilter (обидва вікна критеріїв)
             ├── download.ts       # downloadBlob()/downloadText() — завантаження файлів (експорт, ручний пакет)
             ├── clipboard.ts      # copyToClipboard() — копіювання + toast «Скопійовано»
             ├── olxCategoryTree.ts # дерево категорій OLX з плоского списку: індекс, предки, шлях, пошук, плаский показ

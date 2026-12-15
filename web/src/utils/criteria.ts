@@ -77,3 +77,22 @@ export function orphanPhrases(listings: Listing[], mode: AnalysisMode, groups: C
   }
   return [...seen.values()];
 }
+
+/** Перемикає позначку «в аналізі» пункту `name`; решта пунктів — без змін. */
+export function toggleGroupEnabled(groups: CriterionGroup[], name: string): CriterionGroup[] {
+  return groups.map((g) => (g.name === name ? { ...g, enabled: !g.enabled } : g));
+}
+
+/** Виймає синонім `alias` з пункту `name`: синонім стає окремим пунктом із тією ж позначкою «в аналізі». */
+export function detachGroupAlias(groups: CriterionGroup[], name: string, alias: string): CriterionGroup[] {
+  return groups.flatMap((g) =>
+    g.name === name
+      ? [{ ...g, aliases: g.aliases.filter((a) => a !== alias) }, { name: alias, aliases: [], enabled: g.enabled }]
+      : [g],
+  );
+}
+
+/** Чи підходить пункт (назва чи будь-який синонім) під фільтр вікна; `filterKey` — `phraseKey` фільтра, порожній — усі. */
+export function matchesCriterionFilter(item: { name: string; aliases: string[] }, filterKey: string): boolean {
+  return !filterKey || [item.name, ...item.aliases].some((s) => phraseKey(s).includes(filterKey));
+}

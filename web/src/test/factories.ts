@@ -4,6 +4,7 @@ import type {
   AnalyzedListing,
   AnalyzeResponse,
   CategoryOption,
+  CriterionGroup,
   Listing,
   MatchedItem,
   OlxCategoryItem,
@@ -116,6 +117,13 @@ export function makePickItem(fields: Partial<PickItem> = {}): PickItem {
 
 export function makePickResult(fields: Partial<PickResult> = {}): PickResult {
   return { picks: [makePickItem()], summary: 'Підсумок вибору', ...fields };
+}
+
+// ── Критерії (плюси й мінуси) ────────────────────────────────────────────────
+
+/** Пункт плюсів/мінусів: увімкнений, без синонімів, власний (не базовий). */
+export function makeCriterionGroup(fields: Partial<CriterionGroup> = {}): CriterionGroup {
+  return { name: 'подряпини', aliases: [], enabled: true, ...fields };
 }
 
 // ── Категорії ────────────────────────────────────────────────────────────────

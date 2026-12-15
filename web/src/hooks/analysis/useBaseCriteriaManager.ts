@@ -8,17 +8,20 @@ import {
 import { useSettingsStore } from '../../stores/settingsStore';
 import { toaster } from '../../components/ui/toaster';
 import { showErrorToast } from '../../utils/toast';
-import { absorbIncoming, categoriesFirst, phraseKey } from '../../utils/criteria';
+import { toggleInSet } from '../../utils/array';
+import {
+  absorbIncoming,
+  categoriesFirst,
+  detachGroupAlias,
+  matchesCriterionFilter,
+  phraseKey,
+  toggleGroupEnabled,
+} from '../../utils/criteria';
 import { useCriteriaCandidates, type CriteriaGenerationModel } from './useCriteriaGeneration';
 import type { CriteriaListModel, CriteriaRows, CriterionRowData } from './useCriteriaManager';
 import type { AnalysisMode, CriterionGroup } from '../../types';
 
 const NO_GROUPS: CriterionGroup[] = [];
-
-/** Чи збігається пункт (назва чи синонім) із фільтром вікна. */
-function matchesFilter(g: CriterionGroup, q: string): boolean {
-  return !q || [g.name, ...g.aliases].some((s) => phraseKey(s).includes(q));
-}
 
 /**
  * Вікно «Базові плюси й мінуси» (docs/plans/old/base-criteria.md), права панель: власний набір категорії OLX
@@ -54,7 +57,7 @@ export function useBaseCriteriaManager(categoryId: number, initialMode: Analysis
       (name) => (byName.get(name)?.aliases.length ?? 0) > 0,
     );
     const q = phraseKey(filter);
-    const keep = (r: CriterionRowData) => r.group !== null && matchesFilter(r.group, q);
+    const keep = (r: CriterionRowData) => r.group !== null && matchesCriterionFilter(r.group, q);
     return { categories: categoryNames.map(toRow).filter(keep), singles: singleNames.map(toRow).filter(keep), orphans: [] };
   }, [groups, filter]);
 
@@ -67,7 +70,7 @@ export function useBaseCriteriaManager(categoryId: number, initialMode: Analysis
     );
     return [...categoryNames, ...singleNames]
       .map((name) => byName.get(name))
-      .filter((g): g is CriterionGroup => g !== undefined && matchesFilter(g, q));
+      .filter((g): g is CriterionGroup => g !== undefined && matchesCriterionFilter(g, q));
   }, [inheritedAll, filter]);
 
   function setMode(next: AnalysisMode) {
@@ -77,12 +80,7 @@ export function useBaseCriteriaManager(categoryId: number, initialMode: Analysis
   }
 
   function toggleSelected(name: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
+    setSelected((prev) => toggleInSet(prev, name));
   }
 
   async function saveGroups(next: CriterionGroup[]) {
@@ -126,17 +124,12 @@ export function useBaseCriteriaManager(categoryId: number, initialMode: Analysis
   };
 
   function toggleEnabled(name: string) {
-    void saveGroups(groups.map((g) => (g.name === name ? { ...g, enabled: !g.enabled } : g))).catch(() => {});
+    void saveGroups(toggleGroupEnabled(groups, name)).catch(() => {});
   }
 
   /** Вийняти синонім з пункту — стає окремим пунктом з тією ж позначкою «в аналізі». */
   function detachAlias(name: string, alias: string) {
-    const next = groups.flatMap((g) =>
-      g.name === name
-        ? [{ ...g, aliases: g.aliases.filter((a) => a !== alias) }, { name: alias, aliases: [], enabled: g.enabled }]
-        : [g],
-    );
-    void saveGroups(next).catch(() => {});
+    void saveGroups(detachGroupAlias(groups, name, alias)).catch(() => {});
   }
 
   /** Перейменування/об'єднання (`to`) чи видалення (`to = null`; оголошень не чіпає). */

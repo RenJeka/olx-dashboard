@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runInChunks } from './array';
+import { runInChunks, toggleInSet } from './array';
 
 describe('runInChunks', () => {
   it('обробляє порції по черзі й повертає відповіді в порядку порцій', async () => {
@@ -33,5 +33,18 @@ describe('runInChunks', () => {
     await expect(runInChunks([1, 2, 3, 4, 5], 2, fn, progress)).rejects.toThrow('збій');
     expect(fn).toHaveBeenCalledTimes(2);
     expect(progress.mock.calls).toEqual([[2]]);
+  });
+});
+
+describe('toggleInSet', () => {
+  it('додає відсутній і прибирає наявний, вихідний Set не змінює', () => {
+    const start = new Set([1, 2]);
+    expect(toggleInSet(start, 3)).toEqual(new Set([1, 2, 3]));
+    expect(toggleInSet(start, 2)).toEqual(new Set([1]));
+    expect(start).toEqual(new Set([1, 2]));
+  });
+
+  it('порожній Set — додає', () => {
+    expect(toggleInSet(new Set<string>(), 'a')).toEqual(new Set(['a']));
   });
 });
