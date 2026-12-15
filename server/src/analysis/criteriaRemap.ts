@@ -14,8 +14,8 @@ import type { CriteriaConfig } from '../types.js';
 import {
   MAX_CHAIN_DEPTH,
   baseKeys,
-  loadBaseSets,
   loadCategoryChain,
+  loadOwnAndInherited,
   loadSearchBases,
   mergeBaseCriteria,
   parseBaseDisabled,
@@ -115,15 +115,11 @@ export async function remapCategoryCriteria(
 
   const chain = await loadCategoryChain(id);
   if (chain.length === 0) throw new NotFoundError(CATEGORY_NOT_FOUND);
-  const sets = await loadBaseSets(chain);
-  const own: CriteriaConfig = sets.find((s) => s.categoryId === id)?.config ?? { cons: [], pros: [] };
+  const { own, inherited } = await loadOwnAndInherited(chain, id);
 
   // `from` — лише власні пункти (назва чи синонім); пункт предка змінюється в самому предку.
   const ownKeys = phraseKeys(own[mode]);
-  const inheritedKeys = baseKeys(
-    mergeBaseCriteria({ cons: [], pros: [] }, sets.filter((s) => s.categoryId !== id), { cons: [], pros: [] }),
-    mode,
-  );
+  const inheritedKeys = baseKeys(inherited, mode);
   for (const key of ops.flatMap((op) => op.from.map(phraseKey))) {
     if (ownKeys.has(key)) continue;
     throw new BadRequestError(

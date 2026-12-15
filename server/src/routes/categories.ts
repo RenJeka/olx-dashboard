@@ -1,6 +1,6 @@
 // API дерева категорій OLX і базових наборів (docs/plans/old/base-criteria.md).
 import type { FastifyInstance } from 'fastify';
-import { applyCriteriaBody, loadBaseSets, loadCategoryChain, mergeBaseCriteria } from '../analysis/baseCriteria.js';
+import { applyCriteriaBody, loadCategoryChain, loadOwnAndInherited } from '../analysis/baseCriteria.js';
 import { BASE_CRITERIA_DRAFT, OPPOSITE_MODE } from '../analysis/constants.js';
 import { parseCriteriaConfig, phraseKey, phraseKeys, serializeCriteriaConfig } from '../analysis/criteria.js';
 import { CATEGORY_NOT_FOUND, remapCategoryCriteria } from '../analysis/criteriaRemap.js';
@@ -20,7 +20,7 @@ import {
 import { ConflictError, NotFoundError, errorMessage } from '../errors.js';
 import { logError } from '../logger.js';
 import { isAnyScanRunning } from '../scanner/abortControl.js';
-import type { CategoryNode, CriteriaConfig, CriterionGroup } from '../types.js';
+import type { CategoryNode, CriterionGroup } from '../types.js';
 
 /** Тексти відмов збору дерева (тести маршруту порівнюють відповідь із ними). */
 export const ALREADY_RUNNING = 'Збір дерева категорій уже йде';
@@ -28,18 +28,6 @@ export const SCAN_RUNNING = 'Іде скан — зберіть дерево п�
 
 /** Прапорець «збір іде» — in-memory (single-user, один процес). */
 let collecting = false;
-
-/** Власний набір категорії та злиті набори її предків (`inherited`, пункти з `base`) — за готовим ланцюжком. */
-async function loadOwnAndInherited(
-  chain: CategoryNode[],
-  id: number,
-): Promise<{ own: CriteriaConfig; inherited: CriteriaConfig }> {
-  const sets = await loadBaseSets(chain);
-  const none: CriteriaConfig = { cons: [], pros: [] };
-  const own = sets.find((s) => s.categoryId === id)?.config ?? none;
-  const inherited = mergeBaseCriteria(none, sets.filter((s) => s.categoryId !== id), { cons: [], pros: [] });
-  return { own, inherited };
-}
 
 export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
   // Дерево категорій для вікна «Базові плюси й мінуси»: усі вузли + чи є непорожній набір. Два читання.

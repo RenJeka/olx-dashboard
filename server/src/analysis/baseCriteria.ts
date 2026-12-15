@@ -234,6 +234,24 @@ export async function loadBaseSets(chain: CategoryNode[]): Promise<BaseSet[]> {
 }
 
 /**
+ * Набір категорії `id` (`own`, як збережено) і злиті набори її строгих предків (`inherited`, пункти з `base`) —
+ * за готовим ланцюжком (loadCategoryChain); одне читання `base_criteria`.
+ */
+export async function loadOwnAndInherited(
+  chain: CategoryNode[],
+  id: number,
+): Promise<{ own: CriteriaConfig; inherited: CriteriaConfig }> {
+  const sets = await loadBaseSets(chain);
+  const own = sets.find((s) => s.categoryId === id)?.config ?? { cons: [], pros: [] };
+  const inherited = mergeBaseCriteria(
+    { cons: [], pros: [] },
+    sets.filter((s) => s.categoryId !== id),
+    emptyDisabled(),
+  );
+  return { own, inherited };
+}
+
+/**
  * Базові набори автокатегорії пошуку: один read ланцюжка `olx_categories` + один read `base_criteria`.
  * Без автокатегорії або категорії немає в дереві → `bases: []`, `category: null` (без зайвих читань).
  */
