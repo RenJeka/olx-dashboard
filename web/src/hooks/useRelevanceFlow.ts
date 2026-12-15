@@ -61,10 +61,10 @@ export function useRelevanceFlow({ search, selectedIds, open, onClose }: UseRele
     setScope(getDefaultScope(selectedIds, statusFilter));
   }, [open, selectedIds.length, statusFilter]);
 
+  // Скидання — лише при закритті діалогу; reset — нова функція щорендеру, тож у залежностях її немає.
   useEffect(() => {
     if (open) return;
     reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const { listingById, counts, effectiveIds } = useAiScope(search.id, selectedIds, open, scope);

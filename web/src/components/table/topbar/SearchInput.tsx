@@ -27,10 +27,12 @@ function buildPlaceholder(scope: SearchScope): string {
 export function SearchInput({ value, onChange, scope, onScopeChange }: Props) {
   const [inputValue, setInputValue] = useState(value);
 
+  // Таймер перезапускає лише новий текст: onChange батько створює заново щорендеру — з ним у залежностях
+  // дебаунс скидався б без набору.
   useEffect(() => {
     const timer = setTimeout(() => onChange(inputValue), SEARCH_INPUT_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [inputValue]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inputValue]);
 
   // Синхронізація при зовнішньому скиданні
   useEffect(() => {

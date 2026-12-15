@@ -53,11 +53,11 @@ export function useAiPicksFlow(search: Search, selectedIds: number[], open: bool
     'Не вдалося підготувати ZIP-пакет',
   );
 
-  // Зміна обсягу інвалідовує раніше завантажені промпт/ZIP (пул інший).
+  // Зміна обсягу інвалідовує раніше завантажені промпт/ZIP (пул інший). Лише scope: zipDownload — новий об'єкт
+  // щорендеру, з ним скидання спрацьовувало б постійно.
   useEffect(() => {
     setPrompt(null);
     zipDownload.resetDownload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
   function applyResult(result: PickResult) {
