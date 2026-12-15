@@ -511,11 +511,11 @@ flowchart LR
     (стрілки реордеру `LuChevronUp`/`LuChevronDown`, `useReorderSearches`, disabled на краях —
     лише для активних, архівні їх не показують).
   - `ProjectAccordionItem.tsx` — секція-акордеон одного проєкту: заголовок із меню проєкту
-    (`LuEllipsisVertical` → «Перейменувати»/«Видалити», `ProjectEditDialog`/`ProjectDeleteDialog`)
+    (`LuEllipsisVertical` → «Перейменувати»/«Видалити», `ProjectEditDialog`/`ConfirmDeleteDialog`)
     і стрілками реордеру проєкту (`useReorderProjects`) ПОЗА тригером (тригер — `<button>`),
     усередині — список `SearchRow` цього проєкту.
-  - `ProjectCreateDialog.tsx`/`ProjectEditDialog.tsx`/`ProjectDeleteDialog.tsx` — діалоги
-    створення/перейменування (поле «Назва») та підтвердження видалення (пошуки переходять у
+  - `ProjectCreateDialog.tsx`/`ProjectEditDialog.tsx` — діалоги створення/перейменування (поле «Назва»);
+    видалення проєкту підтверджує спільний `components/ConfirmDeleteDialog.tsx` (пошуки переходять у
     «Без проєкту», не видаляються).
   - `SearchCreateDialog.tsx` — модалка створення пошуку (назва/запит/ціна/варіанти), відкривається кнопкою
     «Новий пошук» у `SearchesPanel`; стан і `submit` — у хуку `hooks/useNewSearchForm.ts`.
@@ -526,7 +526,7 @@ flowchart LR
     «Фільтри» (`LuFilter`, відкриває `SearchFiltersDrawer`)/«Варіанти пошуку»/«Перемістити в
     проєкт» (вкладене підменю `Menu.TriggerItem` зі списком проєктів + «Без проєкту»,
     `usePatchSearch` з `project_id`)/«Архівувати»/«Видалити» (`LuTrash2`, `color="fg.error"`).
-  - `SearchDeleteDialog.tsx` — `DialogRoot role="alertdialog"` підтвердження видалення (каскадно
+  - Видалення пошуку підтверджує `components/ConfirmDeleteDialog.tsx` (`DialogRoot role="alertdialog"`; каскадно
     через `useDeleteSearch`; якщо видалено активний пошук — `onSelect(null)`).
   - `SearchFiltersDrawer.tsx` — Drawer редактора `local_filters`: діапазон цін (`Input` мін/макс),
     місто і продавець — `NativeSelect` (варіанти з `useFilterOptions`) + `Tag.Root` chips з

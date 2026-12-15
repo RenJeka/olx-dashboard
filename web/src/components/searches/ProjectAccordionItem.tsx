@@ -10,7 +10,7 @@ import {
 } from 'react-icons/lu';
 import { SearchRow } from './SearchRow';
 import { ProjectEditDialog } from './ProjectEditDialog';
-import { ProjectDeleteDialog } from './ProjectDeleteDialog';
+import { ConfirmDeleteDialog } from '../ConfirmDeleteDialog';
 import { Tooltip } from '../ui/tooltip';
 import { useDeleteProject, useReorderProjects } from '../../api';
 import { toaster } from '../ui/toaster';
@@ -152,10 +152,11 @@ export function ProjectAccordionItem({
       </Accordion.ItemContent>
 
       <ProjectEditDialog open={editOpen} onOpenChange={setEditOpen} project={project} />
-      <ProjectDeleteDialog
+      <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        projectName={project.name}
+        title={`Видалити проєкт «${project.name}»?`}
+        description="Пошуки цього проєкту НЕ будуть видалені — вони повернуться до групи «Без проєкту»."
         isPending={deleteProject.isPending}
         onConfirm={confirmDelete}
       />

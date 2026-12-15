@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Badge, Box, HStack, IconButton, Stack, Text } from '@chakra-ui/react';
 import { LuChevronDown, LuChevronUp } from 'react-icons/lu';
 import { SearchRowMenu } from './SearchRowMenu';
-import { SearchDeleteDialog } from './SearchDeleteDialog';
+import { ConfirmDeleteDialog } from '../ConfirmDeleteDialog';
 import { SearchFiltersDrawer } from './SearchFiltersDrawer';
 import { CriteriaManagerDialog } from '../analysis/criteria/CriteriaManagerDialog';
 import { SearchVariantsDialog } from './SearchVariantsDialog';
@@ -183,10 +183,11 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
         value={synonyms}
         onChange={(next) => updateSynonyms.mutate({ searchId: search.id, patch: { query_synonyms: next } })}
       />
-      <SearchDeleteDialog
+      <ConfirmDeleteDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        searchName={search.name}
+        title={`Видалити пошук «${search.name}»?`}
+        description="Усі збережені оголошення та історія цін для цього пошуку також будуть видалені безповоротно."
         isPending={deleteSearch.isPending}
         onConfirm={confirmDelete}
       />
