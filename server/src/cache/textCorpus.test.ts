@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { upsertListings } from '../scraper/normalizer.js';
+import { upsertListings } from '../scanner/listingWrites.js';
 import { searchListingIds } from '../services/listings.js';
 import { createSearch, gqlListing, resetDb } from '../test/db.js';
 import { keyPrefix, setCacheStoreForTests, type CacheStore } from './redis.js';

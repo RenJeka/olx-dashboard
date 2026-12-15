@@ -132,3 +132,9 @@ const UPDATE_VISIBLE_TOTAL_SQL = 'UPDATE searches SET visible_total_count = ? WH
 export async function setVisibleTotalCount(id: number, count: number): Promise<void> {
   await dbRun(UPDATE_VISIBLE_TOTAL_SQL, [count, id]);
 }
+
+/** Сирий JSON `local_filters` пошуку (undefined — пошуку немає). */
+export async function getLocalFiltersText(id: number): Promise<string | undefined> {
+  return (await dbGet<{ local_filters: string }>('SELECT local_filters FROM searches WHERE id = ?', [id]))
+    ?.local_filters;
+}

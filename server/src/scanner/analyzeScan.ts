@@ -2,7 +2,7 @@ import { finishAnalyzeRun, getLastAnalysisFinishedAt, getLastFinishedScanCounts 
 import { estimatePages } from '../scraper/graphql/fetcher.js';
 import { MAX_PAGES } from '../scraper/graphql/constants.js';
 import type { SplitPlan } from '../scraper/graphql/types.js';
-import { selectKnownOlxIds } from '../scraper/normalizer.js';
+import { selectKnownOlxIds } from '../db/repos/listings.js';
 import { DEEP_SCAN_SECONDS_PER_REQUEST } from '../scraper/constants.js';
 import type {
   SearchConfig,

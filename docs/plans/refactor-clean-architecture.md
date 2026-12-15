@@ -175,8 +175,14 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
 
 ### Фаза 6. Скрейпер без БД
 
-- [ ] 6.1 `normalizer.ts`: чистий розбір (`parsePrice`, дати, `hasBusinessChange`) лишається; `upsertListings`,
+- [x] 6.1 `normalizer.ts`: чистий розбір (`parsePrice`, дати, `hasBusinessChange`) лишається; `upsertListings`,
       `loadExistingByOlxId`, `selectKnownOlxIds` → `db/repos/listings.ts` (статементи й батчі — ті самі).
+      Зроблено так: рішення upsert-у — чиста `planListingWrites` у `normalizer.ts` (нормалізація, new_count,
+      filtered_out, «UPSERT чи touch»); SQL (`UPSERT_SQL`, touch, `loadExistingByOlxId`, `selectKnownOlxIds`,
+      `writeScannedListings`) — у `db/repos/listings.ts`; сам `upsertListings` (читання фільтрів → наявні рядки →
+      рішення → запис → скидання кешу тексту) — у `scanner/listingWrites.ts`, бо поєднує репозиторій, кеш і
+      правила фільтрів, а `db/` не має знати про домен. Типи рядка й параметрів — `types/listings.ts`.
+      Тести upsert лишились у `normalizer.test.ts` (змінено лише імпорт).
 - [ ] 6.2 `statusEngine.ts`: функція «які статуси змінити» (чиста) + запис через репозиторій одним атомарним
       `db.batch` (як зараз — неідемпотентне `miss_count + 1`).
 - [ ] 6.3 `refilter.ts` → `services/` (читання/запис через репозиторій), правила фільтрів лишаються в `localFilters.ts`.

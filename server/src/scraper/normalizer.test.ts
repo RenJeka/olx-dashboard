@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BATCH_CHUNK, db } from '../db/db.js';
-import { parsePrice, upsertListings } from './normalizer.js';
+import { parsePrice } from './normalizer.js';
+import { upsertListings } from '../scanner/listingWrites.js';
 import { allListings, createSearch, getListing, gqlListing, insertListing, resetDb } from '../test/db.js';
 
 describe('parsePrice', () => {
