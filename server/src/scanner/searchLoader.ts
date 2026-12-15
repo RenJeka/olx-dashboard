@@ -1,21 +1,9 @@
-import { dbGet } from '../db/db.js';
+import { getSearchScanRow } from '../db/repos/searches.js';
 import type { SearchConfig, ApiFilters } from '../types.js';
 
-export interface SearchRow {
-  id: number;
-  name: string;
-  query: string;
-  category_id: number | null;
-  api_filters: string;
-  query_synonyms: string;
-  base_category_id: number | null;
-}
-
+/** Пошук для скану: рядок `searches` → SearchConfig (JSON-поля розібрано; битий JSON → порожнє). */
 export async function loadSearch(id: number): Promise<SearchConfig | null> {
-  const row = await dbGet<SearchRow>(
-    'SELECT id, name, query, category_id, api_filters, query_synonyms, base_category_id FROM searches WHERE id = ?',
-    [id],
-  );
+  const row = await getSearchScanRow(id);
 
   if (!row) return null;
 

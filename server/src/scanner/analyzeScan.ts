@@ -1,4 +1,4 @@
-import { dbGet, dbRun } from '../db/db.js';
+import { finishAnalyzeRun, getLastAnalysisFinishedAt, getLastFinishedScanCounts } from '../db/repos/scanRuns.js';
 import { estimatePages } from '../scraper/graphql/fetcher.js';
 import { MAX_PAGES } from '../scraper/graphql/constants.js';
 import type { SplitPlan } from '../scraper/graphql/types.js';
@@ -38,10 +38,6 @@ import { cachePlans, cleanupExpiredPlans, isAnalysisFresh, takeCachedPlan } from
 // (docs/plans/old/two-phase-deep-scan.md). Аналітична фаза (analyzeScan) виконує лише probe
 // (root + межі ціни + бісекція) і кешує SplitPlan-и на сервері — runDeepScanFromPlan
 // довершує збір за тим самим планом, не повторюючи жодного probe-запиту. Кеш планів — planCache.ts.
-
-// ── SQL для фіналізації analyze-скану ────────────────────────────────────────
-const FINALIZE_ANALYZE_SQL = `UPDATE scan_runs SET finished_at = ?, found = 0, new_count = 0, warning = ?, scan_plan = ?, error = NULL,
-     stage = NULL, sub_done = NULL, sub_total = NULL WHERE id = ?`;
 
 /**
  * Обробляє один варіант query в циклі analyze-скану: probe + агрегація метрик.
@@ -256,12 +252,7 @@ export async function analyzeScan(searchId: number, options?: { deep?: boolean }
       : null;
 
     // Калібрування реальними даними: останній завершений нормальний скан (не аналітичний).
-    const lastScan = await dbGet<{ raw_found: number | null; found: number | null }>(
-      `SELECT raw_found, found FROM scan_runs
-       WHERE search_id = ? AND kind != 'analyze' AND finished_at IS NOT NULL AND found IS NOT NULL
-       ORDER BY finished_at DESC LIMIT 1`,
-      [searchId],
-    );
+    const lastScan = await getLastFinishedScanCounts(searchId);
 
     const partial =
       variants.length > 1 ||
@@ -288,12 +279,12 @@ export async function analyzeScan(searchId: number, options?: { deep?: boolean }
 
     // Зберігаємо повний ScanPlan у scan_runs.scan_plan — для перегляду останнього аналізу
     // після закриття діалогу (GET /last-analysis, docs/plans/old/deep-scan-stop-and-history.md).
-    await dbRun(FINALIZE_ANALYZE_SQL, [
+    await finishAnalyzeRun(
+      ctx.runId,
       new Date().toISOString(),
       warnings.length > 0 ? warnings.join('; ') : null,
       JSON.stringify(scanPlan),
-      ctx.runId,
-    ]);
+    );
 
     return scanPlan;
   });
@@ -330,12 +321,7 @@ function estimateRunRequests(plan: SplitPlan): number {
 export async function runDeepScanFromPlan(searchId: number, planToken: string): Promise<ScanResult> {
   const cached = takeCachedPlan(planToken, searchId);
   if (!cached) {
-    const lastAnalyze = await dbGet<{ finished_at: string | null }>(
-      `SELECT finished_at FROM scan_runs
-       WHERE search_id = ? AND kind = 'analyze' AND scan_plan IS NOT NULL
-       ORDER BY id DESC LIMIT 1`,
-      [searchId],
-    );
+    const lastAnalyze = await getLastAnalysisFinishedAt(searchId);
     if (lastAnalyze && isAnalysisFresh(lastAnalyze.finished_at)) {
       return runScan(searchId, { deep: true });
     }

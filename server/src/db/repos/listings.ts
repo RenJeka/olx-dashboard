@@ -122,3 +122,96 @@ export function listFilterSourceRows(
 ): Promise<{ city: string | null; seller_name: string | null; pros: string | null; cons: string | null }[]> {
   return dbAll('SELECT city, seller_name, pros, cons FROM listings WHERE search_id = ?', [searchId]);
 }
+
+// ── Verify-прохід (scanner/verifyScan.ts, docs/plans/old/verify-pass.md) ────────────────────
+
+// P1 (живість): давно не бачені auto-рядки або manual-rejected — включно зі status='disabled'
+// (auto), щоб дати шанс на реактивацію. ORDER BY last_seen_at ASC — найдавніші спершу.
+export const P1_CONDITION = `
+  url IS NOT NULL
+  AND last_seen_at < datetime('now', '-3 days')
+  AND (status_source = 'auto' OR status = 'rejected')
+`;
+
+// P2 (дозаповнення): рядки без опису, що ще активні — не в P1 (NOT (P1_CONDITION)).
+// ORDER BY posted_at DESC — свіжі цінніші.
+export const P2_CONDITION = `
+  url IS NOT NULL
+  AND description IS NULL
+  AND status != 'disabled'
+  AND NOT (${P1_CONDITION})
+`;
+
+/** Кандидат verify-проходу. */
+export interface VerifyCandidateRow {
+  id: number;
+  olx_id: number;
+  url: string;
+  status: string;
+  status_source: string;
+  note: string;
+  description: string | null;
+  seller_name: string | null;
+}
+
+/** Фаза verify: `liveness` — P1 (живість), `backfill` — P2 (дозаповнення опису). */
+export type VerifyPhase = 'liveness' | 'backfill';
+
+const VERIFY_COLUMNS = 'id, olx_id, url, status, status_source, note, description, seller_name';
+
+/** Кандидати однієї фази (≤ limit) у порядку фази. */
+export function listVerifyCandidates(searchId: number, phase: VerifyPhase, limit: number): Promise<VerifyCandidateRow[]> {
+  return dbAll<VerifyCandidateRow>(
+    phase === 'liveness'
+      ? `SELECT ${VERIFY_COLUMNS} FROM listings WHERE search_id = ? AND ${P1_CONDITION} ORDER BY last_seen_at ASC LIMIT ?`
+      : `SELECT ${VERIFY_COLUMNS} FROM listings WHERE search_id = ? AND ${P2_CONDITION} ORDER BY posted_at DESC LIMIT ?`,
+    [searchId, limit],
+  );
+}
+
+/** Кількість кандидатів однієї фази. */
+export async function countVerifyCandidatesOf(searchId: number, phase: VerifyPhase): Promise<number> {
+  const row = await dbGet<{ cnt: number }>(
+    `SELECT COUNT(*) AS cnt FROM listings WHERE search_id = ? AND ${phase === 'liveness' ? P1_CONDITION : P2_CONDITION}`,
+    [searchId],
+  );
+  return row?.cnt ?? 0;
+}
+
+// dead → olx_status='removed' (підтверджено прямою пробою 410/404 — точніше за coverage 'inactive').
+const UPDATE_DEAD_SQL = `UPDATE listings SET status = 'disabled', note = ?, olx_status = 'removed' WHERE id = ?`;
+
+/** Проба підтвердила зникнення: auto-disable з причиною в note. */
+export async function markListingDead(id: number, note: string): Promise<void> {
+  await dbRun(UPDATE_DEAD_SQL, [note, id]);
+}
+
+// alive: при реактивації (disabled→new) сторінка живою підтверджена (200+опис) → olx_status='active';
+// без реактивації olx_status не чіпаємо (probe — HTML, сирого статусу OLX не дає).
+const UPDATE_ALIVE_SQL = `
+  UPDATE listings SET
+    last_seen_at = datetime('now'),
+    miss_count = 0,
+    status = @status,
+    olx_status = CASE WHEN @reactivate = 1 THEN 'active' ELSE olx_status END,
+    description = COALESCE(description, @description),
+    seller_name = COALESCE(seller_name, @seller_name)
+  WHERE id = @id
+`;
+
+/** Проба підтвердила живість: бачено зараз, статус (можлива реактивація), дозаповнення опису/продавця. */
+export async function markListingAlive(a: {
+  id: number;
+  status: string;
+  reactivate: boolean;
+  description: string | null;
+  sellerName: string | null;
+}): Promise<void> {
+  await dbRun(UPDATE_ALIVE_SQL, {
+    id: a.id,
+    status: a.status,
+    reactivate: a.reactivate ? 1 : 0,
+    description: a.description,
+    seller_name: a.sellerName,
+  });
+}

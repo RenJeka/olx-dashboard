@@ -166,8 +166,10 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
       (i/n) · …»), `pauseBetweenVariants` (пауза й її етап — три цикли, разом з аналізом), `MergedVariants`
       (злиття по `olxId` + лічильники). Тексти й прогрес закріплено тестами `scanProgress.test.ts` і
       `variantLoop.test.ts`; запис SQL/прогресу/журналу сценаріїв до і після — без розбіжностей.
-- [ ] 5.3 SQL з `verifyScan.ts`, `scanRunLifecycle.ts`, `scanFinalize.ts`, `searchLoader.ts`, `analyzeScan.ts` →
-      `db/repos/{scanRuns,listings,searches}.ts`.
+- [x] 5.3 SQL з `verifyScan.ts`, `scanRunLifecycle.ts`, `scanFinalize.ts`, `searchLoader.ts`, `analyzeScan.ts` →
+      `db/repos/{scanRuns,listings,searches}.ts`. Тексти SQL — дослівно (включно з пробілами); `runVerify` перевіряє
+      пошук наявним `searchExists` (той самий `SELECT id FROM searches WHERE id = ?`); у сканері — лише рішення,
+      тексти нот і розбір JSON пошуку (`loadSearch`).
 - [ ] Verify: тести фази 0.3 + `fetchOrchestrator`, `scanFinalize`, `scanRunLifecycle`, `verifyScan` зелені;
       test-cases 7–8 (звичайний і глибокий скан — живі запити до OLX, ввічливо: по одному).
 

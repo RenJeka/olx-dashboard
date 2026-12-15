@@ -102,3 +102,33 @@ export async function getCategoryFacet(id: number): Promise<string | null> {
   return (await dbGet<{ category_facet: string | null }>('SELECT category_facet FROM searches WHERE id = ?', [id]))
     ?.category_facet ?? null;
 }
+
+/** Поля пошуку, потрібні скану (JSON-поля — сирим текстом; розбір — у сканері). */
+export interface SearchScanRow {
+  id: number;
+  name: string;
+  query: string;
+  category_id: number | null;
+  api_filters: string;
+  query_synonyms: string;
+  base_category_id: number | null;
+}
+
+export function getSearchScanRow(id: number): Promise<SearchScanRow | undefined> {
+  return dbGet<SearchScanRow>(
+    'SELECT id, name, query, category_id, api_filters, query_synonyms, base_category_id FROM searches WHERE id = ?',
+    [id],
+  );
+}
+
+/** Кеш facet категорій OLX (JSON опцій фільтра «Категорії»). */
+export async function setCategoryFacet(id: number, facetJson: string): Promise<void> {
+  await dbRun('UPDATE searches SET category_facet = ? WHERE id = ?', [facetJson, id]);
+}
+
+const UPDATE_VISIBLE_TOTAL_SQL = 'UPDATE searches SET visible_total_count = ? WHERE id = ?';
+
+/** visible_total_count з видачі OLX (single-query non-split скан). */
+export async function setVisibleTotalCount(id: number, count: number): Promise<void> {
+  await dbRun(UPDATE_VISIBLE_TOTAL_SQL, [count, id]);
+}
