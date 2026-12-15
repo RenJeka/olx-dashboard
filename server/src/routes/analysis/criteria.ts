@@ -5,7 +5,7 @@ import {
   MAX_IMPORTED_CRITERIA,
   OPPOSITE_MODE,
 } from '../../analysis/constants.js';
-import { requireApiKey, requireMode, requireSearch } from '../../analysis/guards.js';
+import { requireApiKey, requireMode, requireParsed, requireSearch } from '../../analysis/guards.js';
 import {
   applyCriteriaBody,
   baseKeys,
@@ -115,14 +115,11 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
   // могла попросити більше, ніж MAX_CRITERIA генерації).
   app.post<{ Params: { id: string }; Body: { mode?: string; raw?: string } }>(
     '/api/searches/:id/criteria/import',
-    async (req, reply) => {
+    async (req) => {
       await requireSearch(Number(req.params.id));
-      if (!req.body.raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
-      try {
-        return { criteria: parseCriteriaResponse(req.body.raw, MAX_IMPORTED_CRITERIA) };
-      } catch (err) {
-        return reply.code(400).send({ error: errorMessage(err) });
-      }
+      const { raw } = req.body;
+      if (!raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
+      return { criteria: requireParsed(() => parseCriteriaResponse(raw, MAX_IMPORTED_CRITERIA)) };
     },
   );
 

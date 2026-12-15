@@ -2,7 +2,7 @@
 // прив'язано до searchId, бо має працювати ще ДО збереження пошуку (форма створення).
 import type { FastifyInstance } from 'fastify';
 import { ANALYSIS_ERRORS } from '../analysis/constants.js';
-import { requireApiKey } from '../analysis/guards.js';
+import { requireApiKey, requireParsed } from '../analysis/guards.js';
 import { ask } from '../analysis/llm.js';
 import { parseSynonymsResponse } from '../analysis/parse.js';
 import { buildSynonymsPrompt } from '../analysis/prompts.js';
@@ -38,12 +38,9 @@ export async function searchSynonymsRoutes(app: FastifyInstance): Promise<void> 
   );
 
   // Парс вставленої відповіді LLM з синонімами (ручний). НЕ зберігає.
-  app.post<{ Body: { raw?: string } }>('/api/search-synonyms/import', async (req, reply) => {
-    if (!req.body.raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
-    try {
-      return { synonyms: parseSynonymsResponse(req.body.raw) };
-    } catch (err) {
-      return reply.code(400).send({ error: errorMessage(err) });
-    }
+  app.post<{ Body: { raw?: string } }>('/api/search-synonyms/import', async (req) => {
+    const { raw } = req.body;
+    if (!raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
+    return { synonyms: requireParsed(() => parseSynonymsResponse(raw)) };
   });
 }

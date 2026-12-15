@@ -4,7 +4,7 @@ import { parseRelevanceResponse, prefilterCandidates } from '../analysis/relevan
 import { toPromptListing } from '../analysis/promptData.js';
 import type { PromptListing } from '../analysis/prompts.js';
 import { getRelevanceAliases, getRelevanceTarget, listAnalysisListings } from '../db/repos/analysis.js';
-import { BadRequestError, errorMessage } from '../errors.js';
+import { requireParsed } from '../analysis/guards.js';
 import type { RelevanceItem } from '../types.js';
 
 /** Цільовий товар: із запиту без зайвих пробілів, інакше збережений (фолбек — query). */
@@ -32,12 +32,7 @@ export async function loadRelevanceScope(searchId: number, target: string, ids: 
  * у ZIP/відповіді) → вердикти AI (останні перемагають).
  */
 export function mergeRelevanceImport(raw: string, accumulated: unknown, scope: RelevanceScope): RelevanceItem[] {
-  let parsed: RelevanceItem[];
-  try {
-    parsed = parseRelevanceResponse(raw, scope.listings.map((l) => l.id));
-  } catch (err) {
-    throw new BadRequestError(errorMessage(err));
-  }
+  const parsed = requireParsed(() => parseRelevanceResponse(raw, scope.listings.map((l) => l.id)));
   const byId = new Map<number, RelevanceItem>();
   for (const item of Array.isArray(accumulated) ? (accumulated as RelevanceItem[]) : []) byId.set(item.id, item);
   for (const item of scope.rejected) byId.set(item.id, item);

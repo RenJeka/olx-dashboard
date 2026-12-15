@@ -12,7 +12,7 @@ import {
   PREVIEW_XLSX_WIDTHS,
   isMode,
 } from '../../analysis/constants.js';
-import { requireApiKey, requireMode, requireSearch } from '../../analysis/guards.js';
+import { requireApiKey, requireMode, requireParsed, requireSearch } from '../../analysis/guards.js';
 import { resolveCriteriaThreshold, runJevMatching } from '../../analysis/jevEngine.js';
 import { ZIP_FILES, numberedFile } from '../../analysis/manualZip.js';
 import { runMatching } from '../../analysis/matching.js';
@@ -28,7 +28,7 @@ import { listAnalysisListings } from '../../db/repos/analysis.js';
 import { resolveEffectiveCriteria } from '../../analysis/baseCriteria.js';
 import { enabledGroups } from '../../analysis/criteria.js';
 import { stripHtml } from '../../analysis/text.js';
-import { BadRequestError, errorMessage } from '../../errors.js';
+import { BadRequestError } from '../../errors.js';
 import { buildXlsxBuffer } from '../../export/xlsx.js';
 import { getLogger } from '../../logger.js';
 import type { AnalysisMode, AnalyzeResponse, AnalyzedListing } from '../../types.js';
@@ -94,22 +94,18 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
   app.post<{
     Params: { id: string };
     Body: { mode?: string; raw?: string; accumulated?: AnalyzedListing[] };
-  }>('/api/searches/:id/analyze/import', async (req, reply) => {
+  }>('/api/searches/:id/analyze/import', async (req) => {
     const search = await requireSearch(Number(req.params.id));
     const mode = requireMode(req.body.mode);
-    if (!req.body.raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
+    const { raw } = req.body;
+    if (!raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
 
     // Усі категорії режиму (базові + власні) — для зведення синонімів до назви (вимкнені теж не шкодять).
     const criteria = (await resolveEffectiveCriteria(search)).config[mode];
     const listings = await listAnalysisListings(search.id, []);
     const descriptions = descriptionMap(listings);
 
-    let parsed: AnalyzedListing[];
-    try {
-      parsed = parseMatchingResponse(req.body.raw, descriptions, criteria);
-    } catch (err) {
-      return reply.code(400).send({ error: errorMessage(err) });
-    }
+    const parsed = requireParsed(() => parseMatchingResponse(raw, descriptions, criteria));
 
     const accumulated = Array.isArray(req.body.accumulated) ? req.body.accumulated : [];
     const merged = mergeResults(accumulated, parsed);

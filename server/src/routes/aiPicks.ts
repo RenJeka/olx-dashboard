@@ -14,7 +14,7 @@ import {
   PICK_TOP_N,
   PICKS_NOMINEES_PER_CHUNK,
 } from '../analysis/constants.js';
-import { requireApiKey, requireSearch } from '../analysis/guards.js';
+import { requireApiKey, requireParsed, requireSearch } from '../analysis/guards.js';
 import { ZIP_EMPTY_RESULT, ZIP_FILES, numberedFile } from '../analysis/manualZip.js';
 import { chunk } from '../utils.js';
 import { commitAiPicks, listPickCandidates } from '../db/repos/analysis.js';
@@ -90,19 +90,14 @@ export async function aiPicksRoutes(app: FastifyInstance): Promise<void> {
   // Ручний режим: parse вставленої відповіді → PickResult, НЕ пише в БД
   app.post<{ Params: { id: string }; Body: { raw?: string; ids?: number[] } }>(
     '/api/searches/:id/ai-picks/import',
-    async (req, reply) => {
+    async (req) => {
       const { id } = await requireSearch(Number(req.params.id));
-      if (!req.body.raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
+      const { raw } = req.body;
+      if (!raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
 
       const candidates = await listPickCandidates(id, PICK_CANDIDATES_LIMIT, req.body.ids);
       const validIds = candidates.map((c) => c.id);
-
-      try {
-        const result = parsePickResponse(req.body.raw, validIds);
-        return result satisfies PickResult;
-      } catch (err) {
-        return reply.code(400).send({ error: errorMessage(err) });
-      }
+      return requireParsed(() => parsePickResponse(raw, validIds)) satisfies PickResult;
     },
   );
 

@@ -17,7 +17,7 @@ import {
   listCategoryRows,
   upsertBaseCriteria,
 } from '../db/repos/categories.js';
-import { errorMessage } from '../errors.js';
+import { ConflictError, NotFoundError, errorMessage } from '../errors.js';
 import { logError } from '../logger.js';
 import { isAnyScanRunning } from '../scanner/abortControl.js';
 import type { CategoryNode, CriteriaConfig, CriterionGroup } from '../types.js';
@@ -66,19 +66,19 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
 
   // Набір категорії: `own` — як збережено, `inherited` — злиті набори строгих предків (з `base`).
   // Ланцюжок (CTE) + один read base_criteria по його id.
-  app.get<{ Params: { id: string } }>('/api/categories/:id/criteria', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/categories/:id/criteria', async (req) => {
     const id = Number(req.params.id);
     const chain = await loadCategoryChain(id);
-    if (chain.length === 0) return reply.code(404).send({ error: CATEGORY_NOT_FOUND });
+    if (chain.length === 0) throw new NotFoundError(CATEGORY_NOT_FOUND);
     const { own, inherited } = await loadOwnAndInherited(chain, id);
     return { own, inherited };
   });
 
   // Зберегти набір категорії (тіло як у PUT /api/searches/:id/criteria; відсутній режим лишається).
   // Успадковані пункти (з `base`) не пишуться. Оголошень не чіпає.
-  app.put<{ Params: { id: string }; Body: unknown }>('/api/categories/:id/criteria', async (req, reply) => {
+  app.put<{ Params: { id: string }; Body: unknown }>('/api/categories/:id/criteria', async (req) => {
     const id = Number(req.params.id);
-    if (!(await categoryExists(id))) return reply.code(404).send({ error: CATEGORY_NOT_FOUND });
+    if (!(await categoryExists(id))) throw new NotFoundError(CATEGORY_NOT_FOUND);
 
     const { own } = applyCriteriaBody(req.body, parseCriteriaConfig(await getBaseCriteriaText(id)));
     await upsertBaseCriteria(id, serializeCriteriaConfig(own));
@@ -94,7 +94,7 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
   }>('/api/categories/:id/criteria/generate', async (req, reply) => {
     const id = Number(req.params.id);
     const chain = await loadCategoryChain(id);
-    if (chain.length === 0) return reply.code(404).send({ error: CATEGORY_NOT_FOUND });
+    if (chain.length === 0) throw new NotFoundError(CATEGORY_NOT_FOUND);
     const mode = requireMode(req.body?.mode);
     requireApiKey();
 
@@ -134,8 +134,8 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
   // Синхронний збір дерева за SEED_WORDS (~хвилина через паузи між запитами). Паралельний виклик → 409;
   // під час скану теж 409 — не ходити до OLX двома потоками одночасно (ввічливість).
   app.post('/api/categories/collect', async (_req, reply) => {
-    if (collecting) return reply.code(409).send({ error: ALREADY_RUNNING });
-    if (isAnyScanRunning()) return reply.code(409).send({ error: SCAN_RUNNING });
+    if (collecting) throw new ConflictError(ALREADY_RUNNING);
+    if (isAnyScanRunning()) throw new ConflictError(SCAN_RUNNING);
     collecting = true;
     try {
       return await collectCategories(SEED_WORDS);
