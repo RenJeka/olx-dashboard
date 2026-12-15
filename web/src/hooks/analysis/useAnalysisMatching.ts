@@ -3,6 +3,7 @@ import { useAnalysisWizardStore } from '../../stores/analysisWizardStore';
 import { useAnalyze, fetchAnalyzePackageZip, useImportAnalysis } from '../../api';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { showErrorToast } from '../../utils/toast';
+import { useZipDownload } from '../useZipDownload';
 import { toaster } from '../../components/ui/toaster';
 import { runInChunks } from '../../utils/array';
 import { ANALYZE_CHUNK } from '../../constants';
@@ -16,11 +17,11 @@ import { formatAiUsage, sumAiUsage } from '../../utils/format';
 export function useAnalysisMatching(searchId: number, effectiveIds: number[]) {
   const { mode, accumulated, setAccumulated, setStep, setRunModel } = useAnalysisWizardStore();
 
-  const [showMatchAssistant, setShowMatchAssistant] = useState(false);
-  const [zipDownloading, setZipDownloading] = useState(false);
   const [analyzeProgress, setAnalyzeProgress] = useState<{ done: number; total: number } | null>(null);
 
   const analyze = useAnalyze();
+  // Після завантаження пакета показуємо помічник ручного режиму (вставка відповідей).
+  const zip = useZipDownload(() => fetchAnalyzePackageZip(searchId, mode, effectiveIds));
   const importAnalysis = useImportAnalysis();
 
   const model = useSettingsStore.getState().analysisModel;
@@ -66,20 +67,12 @@ export function useAnalysisMatching(searchId: number, effectiveIds: number[]) {
     }
   }
 
-  async function downloadZipPackage() {
+  function downloadZipPackage() {
     if (effectiveIds.length === 0) {
       toaster.create({ type: 'error', title: 'Немає оголошень для аналізу' });
       return;
     }
-    setZipDownloading(true);
-    try {
-      await fetchAnalyzePackageZip(searchId, mode, effectiveIds);
-      setShowMatchAssistant(true);
-    } catch (err) {
-      showErrorToast('Не вдалося підготувати ZIP-пакет', err);
-    } finally {
-      setZipDownloading(false);
-    }
+    void zip.download();
   }
 
   function handleImportMatching(raw: string) {
@@ -101,8 +94,8 @@ export function useAnalysisMatching(searchId: number, effectiveIds: number[]) {
   }
 
   return {
-    showMatchAssistant,
-    zipDownloading,
+    showMatchAssistant: zip.downloaded,
+    zipDownloading: zip.downloading,
     analyzeProgress,
     runAutoAnalyze,
     downloadZipPackage,
