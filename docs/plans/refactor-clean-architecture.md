@@ -183,8 +183,12 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
       рішення → запис → скидання кешу тексту) — у `scanner/listingWrites.ts`, бо поєднує репозиторій, кеш і
       правила фільтрів, а `db/` не має знати про домен. Типи рядка й параметрів — `types/listings.ts`.
       Тести upsert лишились у `normalizer.test.ts` (змінено лише імпорт).
-- [ ] 6.2 `statusEngine.ts`: функція «які статуси змінити» (чиста) + запис через репозиторій одним атомарним
-      `db.batch` (як зараз — неідемпотентне `miss_count + 1`).
+- [x] 6.2 `statusEngine.ts`: функція «які статуси змінити» (чиста) + запис через репозиторій одним атомарним
+      `db.batch` (як зараз — неідемпотентне `miss_count + 1`). Чисті `coverageWindowFloor` і `decideCoverageMisses`
+      лишились у `statusEngine.ts`; `listCoverageCandidates` (той самий SELECT із 4 варіантів WHERE) і
+      `applyCoverageMisses` (один `db.batch(…, 'write')`) — у `db/repos/listings.ts`; `applyScanStatuses` — у
+      `scanner/listingWrites.ts`. Атомарність закріплено тестом (усі UPDATE-и одним batch навіть понад `BATCH_CHUNK`;
+      збій batch → жоден `miss_count` не змінено).
 - [ ] 6.3 `refilter.ts` → `services/` (читання/запис через репозиторій), правила фільтрів лишаються в `localFilters.ts`.
 - [ ] 6.4 `parseBullets` (A8) → спільний модуль без залежності `scraper → analysis`.
 - [ ] 6.5 `check-layers.mjs` → строгий режим.

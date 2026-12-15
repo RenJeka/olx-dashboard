@@ -1,6 +1,12 @@
 import type { InStatement, InValue } from '@libsql/client';
-import { dbAll, dbBatchChunked, dbGet, dbRun } from '../db.js';
-import type { ExistingListingFields, ListingPatch, ListingUpsertArgs } from '../../types.js';
+import { db, dbAll, dbBatchChunked, dbGet, dbRun } from '../db.js';
+import type {
+  CoverageCandidate,
+  CoverageMiss,
+  ExistingListingFields,
+  ListingPatch,
+  ListingUpsertArgs,
+} from '../../types.js';
 import { DESCRIPTION_HEAD_CHARS } from '../../constants.js';
 
 // Білий список колонок для сортування (захист від SQL-інʼєкцій).
@@ -365,4 +371,62 @@ export async function selectKnownOlxIds(olxIds: number[]): Promise<Set<number>> 
     olxIds,
   );
   return new Set(rows.map((r) => r.olx_id));
+}
+
+// ── Вікно покриття (scanner/listingWrites.ts → applyScanStatuses; рішення — scraper/statusEngine.ts) ──
+
+/**
+ * Кандидати вікна покриття: рядки пошуку зі status != 'disabled', відсутні у видачі (`fetchedIds`), і — якщо
+ * є нижня межа — з last_refresh_at ≥ windowFloor. Один SELECT.
+ */
+export async function listCoverageCandidates(
+  searchId: number,
+  fetchedIds: number[],
+  windowFloor: string | null,
+): Promise<CoverageCandidate[]> {
+  // Динамічні WHERE (наявність windowFloor / fetchedIds) будуємо як SQL+args наперед.
+  let candidatesSql: string;
+  let candidatesArgs: (number | string)[];
+  if (fetchedIds.length === 0) {
+    candidatesSql =
+      windowFloor === null
+        ? `SELECT id, miss_count, status, status_source, note FROM listings
+           WHERE search_id = ? AND status != 'disabled'`
+        : `SELECT id, miss_count, status, status_source, note FROM listings
+           WHERE search_id = ? AND status != 'disabled' AND last_refresh_at >= ?`;
+    candidatesArgs = windowFloor === null ? [searchId] : [searchId, windowFloor];
+  } else {
+    const placeholders = fetchedIds.map(() => '?').join(',');
+    candidatesSql =
+      windowFloor === null
+        ? `SELECT id, miss_count, status, status_source, note FROM listings
+           WHERE search_id = ? AND status != 'disabled' AND olx_id NOT IN (${placeholders})`
+        : `SELECT id, miss_count, status, status_source, note FROM listings
+           WHERE search_id = ? AND status != 'disabled' AND olx_id NOT IN (${placeholders}) AND last_refresh_at >= ?`;
+    candidatesArgs =
+      windowFloor === null ? [searchId, ...fetchedIds] : [searchId, ...fetchedIds, windowFloor];
+  }
+
+  return dbAll<CoverageCandidate>(candidatesSql, candidatesArgs);
+}
+
+// Гілка «промах без disable» чіпає ЛИШЕ miss_count — status/note не змінюються, тож не
+// тягнемо їх у SET (інакше перезапис індексу idx_listings_search_status на кожному інкременті).
+const UPDATE_CANDIDATE_SQL = 'UPDATE listings SET miss_count = ? WHERE id = ?';
+// Гілка disable додатково перезаписує olx_status='inactive' — щоб колонка «Активність» у
+// таблиці була чесною (інакше лишалося б застигле 'active' від останнього скану, що бачив
+// оголошення). docs/plans/old/honest-olx-status.md.
+const UPDATE_DISABLED_SQL = `UPDATE listings SET miss_count = ?, status = 'disabled', note = ?, olx_status = 'inactive' WHERE id = ?`;
+
+/**
+ * Записати рішення вікна покриття ОДНИМ db.batch (атомарно, як транзакція): `miss_count + 1` неідемпотентне —
+ * частковий запис і повтор подвоїли б промах (тому не dbBatchChunked). Порожній набір — без запиту.
+ */
+export async function applyCoverageMisses(misses: CoverageMiss[]): Promise<void> {
+  const statements: { sql: string; args: InValue[] }[] = misses.map((m) =>
+    m.disableNote != null
+      ? { sql: UPDATE_DISABLED_SQL, args: [m.missCount, m.disableNote, m.id] }
+      : { sql: UPDATE_CANDIDATE_SQL, args: [m.missCount, m.id] },
+  );
+  if (statements.length > 0) await db.batch(statements, 'write');
 }

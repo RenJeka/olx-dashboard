@@ -170,3 +170,19 @@ export interface ListingUpsertArgs {
   status_note: string;
   filtered_out: number;
 }
+
+/** Кандидат вікна покриття: рядок пошуку, відсутній у видачі скану (scraper/statusEngine.ts). */
+export interface CoverageCandidate {
+  id: number;
+  miss_count: number;
+  status: string;
+  status_source: string;
+  note: string | null;
+}
+
+/** Рішення вікна покриття для одного рядка: новий miss_count; `disableNote` — note з маркером, якщо вимикається. */
+export interface CoverageMiss {
+  id: number;
+  missCount: number;
+  disableNote: string | null;
+}

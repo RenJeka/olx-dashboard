@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BATCH_CHUNK, db } from '../db/db.js';
-import { applyScanStatuses } from './statusEngine.js';
+import { applyScanStatuses } from '../scanner/listingWrites.js';
+import { coverageWindowFloor, decideCoverageMisses } from './statusEngine.js';
 import { createSearch, getListing, gqlListing, insertListing, resetDb } from '../test/db.js';
 
 // Вікно покриття: docs/business-rules.md §3, інцидент 395 хибних disable (2026-06-12).
@@ -136,5 +137,29 @@ describe('applyScanStatuses — атомарний запис', () => {
 
     await scanSeeingOnly1();
     expect(await getListing(3)).toMatchObject({ miss_count: 1 });
+  });
+});
+
+describe('coverageWindowFloor / decideCoverageMisses — чисті рішення', () => {
+  it.each([
+    ['видачу вичерпано → вся видача (null)', [gqlListing(1, { lastRefreshAt: FLOOR })], true, null],
+    ['не вичерпано → refresh останнього', [gqlListing(1, { lastRefreshAt: IN_WINDOW }), gqlListing(2, { lastRefreshAt: FLOOR })], false, FLOOR],
+    ['порожньо без exhausted → осі немає', [], false, undefined],
+  ])('%s', (_name, fetched, exhausted, floor) => {
+    expect(coverageWindowFloor(fetched, exhausted)).toBe(floor);
+  });
+
+  it('промах рахується; поріг + auto/rejected → disable з маркером, manual — ні', () => {
+    const row = (id: number, miss_count: number, status = 'new', status_source = 'auto') =>
+      ({ id, miss_count, status, status_source, note: null });
+    expect(decideCoverageMisses([row(1, 0), row(2, 1), row(3, 1, 'interested', 'manual'), row(4, 1, 'rejected', 'manual')], 2)).toEqual({
+      misses: [
+        { id: 1, missCount: 1, disableNote: null },
+        { id: 2, missCount: 2, disableNote: 'auto-disabled: coverage miss_count=2' },
+        { id: 3, missCount: 2, disableNote: null },
+        { id: 4, missCount: 2, disableNote: 'auto-disabled: coverage miss_count=2' },
+      ],
+      disabledCount: 2,
+    });
   });
 });

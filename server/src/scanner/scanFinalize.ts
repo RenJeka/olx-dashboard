@@ -4,8 +4,7 @@ import { logWarn } from '../logger.js';
 import { refreshBaseCategory, upsertCategories } from '../categories/tree.js';
 import { fetchCategoryFacet } from '../scraper/graphql/categories.js';
 import { facetToNodes, facetToOptions } from '../scraper/olxCategories.js';
-import { upsertListings } from './listingWrites.js';
-import { applyScanStatuses } from '../scraper/statusEngine.js';
+import { applyScanStatuses, upsertListings } from './listingWrites.js';
 import type { SearchConfig, ScanResult, RawListing } from '../types.js';
 import type { ScanPersister } from './scanPersister.js';
 
