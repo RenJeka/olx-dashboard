@@ -2,7 +2,7 @@ import { Badge, Box, Button, HStack, Progress, Stack, Text } from '@chakra-ui/re
 import { LuCircleStop, LuInfo, LuPause } from 'react-icons/lu';
 import { SCAN_KIND_LABELS, SCAN_PROGRESS_MAX_SEGMENTS } from '../../../constants';
 import { Tooltip } from '../../ui/tooltip';
-import type { ScanStatus } from '../../../types';
+import type { ScanKind, ScanStatus } from '../../../types';
 
 /**
  * Безпечний відсоток для Progress.Root: `total<=0` (зокрема 0, не лише null) або
@@ -17,7 +17,7 @@ function safePercent(done: number | null | undefined, total: number | null | und
 }
 
 interface Props {
-  scanKind: 'normal' | 'deep' | 'verify' | 'analyze';
+  scanKind: ScanKind;
   status: ScanStatus;
   /** Секунд на один запит — для оцінки "Залишилось: ~N с" (узгоджено з SearchActionPanel). */
   secondsPerRequest: number;

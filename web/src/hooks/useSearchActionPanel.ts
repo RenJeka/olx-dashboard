@@ -5,15 +5,15 @@ import { showErrorToast } from '../utils/toast';
 import { useSettingsStore } from '../stores/settingsStore';
 import { estimateDeepScan } from '../utils/scanRun';
 import { toastScanFailure, toastScanResult } from '../utils/scanToast';
-import type { Search } from '../types';
-import { useScanPlanReport, type ScanKind } from './useScanPlanReport';
+import type { ScanKind, Search } from '../types';
+import { useScanPlanReport } from './useScanPlanReport';
 
 /**
  * Хук керування станом та логікою панелі дій пошуку (сканування, перевірка неактивних,
  * двофазний глибокий скан — аналіз → звіт → підтверджений запуск — у useScanPlanReport).
  */
 export function useSearchActionPanel(search: Search) {
-  const [scanKind, setScanKind] = useState<ScanKind>(null);
+  const [scanKind, setScanKind] = useState<ScanKind | null>(null);
   const [confirmDeepOpen, setConfirmDeepOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -31,7 +31,7 @@ export function useSearchActionPanel(search: Search) {
 
   // ── Обчислення для глибокого скану ──────────────────────────────────────────
   const visibleTotal = search.visible_total_count;
-  const { willSplit, deepScanBuckets, deepScanRequests, deepScanMinutes } = estimateDeepScan(visibleTotal);
+  const deepScan = estimateDeepScan(visibleTotal);
 
   // ── Методи ────────────────────────────────────────────────────────────────
   function startDeepScan() {
@@ -101,10 +101,7 @@ export function useSearchActionPanel(search: Search) {
 
     // Обчислення
     visibleTotal,
-    willSplit,
-    deepScanBuckets,
-    deepScanRequests,
-    deepScanMinutes,
+    deepScan,
 
     // Дії
     startDeepScan,

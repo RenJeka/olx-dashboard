@@ -368,7 +368,7 @@ olx-dashboard/
         │   └── index.ts          # barrel-файл експорту типів
         └── utils/                # тести чистих функцій — поруч: <модуль>.test.ts (docs/development.md §7)
             ├── format.ts         # хелпери форматування (ціна, дата/відносний час, чистка HTML-опису, вартість AI — formatAiUsage/sumAiUsage)
-            ├── scanRun.ts        # isUserAbort(), describeScanResult() (тости скану), estimateDeepScan() (оцінка діапазонів/запитів/хвилин)
+            ├── scanRun.ts        # isUserAbort(), describeScanResult() (тости скану), estimateDeepScan() (оцінка діапазонів/запитів/хвилин), describeDeepScanConfirm() (текст підтвердження)
             ├── scanToast.ts      # toastScanResult()/toastScanFailure() — тости підсумку й збою скану, перевірки, аналізу
             ├── status.ts         # STATUS_LABELS, STATUS_COLORS (re-export із theme/palette), isMutedStatus()
             ├── listingVisibility.ts # єдиний предикат видимості рядка (passesNoiseFilters/isAiPickCandidate/isListingVisible/previewHideReason) — спільний для таблиці, лічильників вкладок і обсягу AI-аналізу

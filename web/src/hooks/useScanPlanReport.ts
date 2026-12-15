@@ -3,16 +3,14 @@ import { ApiError, useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../ap
 import { toaster } from '../components/ui/toaster';
 import { SCAN_PLAN_TTL_MIN } from '../constants';
 import { toastScanFailure, toastScanResult } from '../utils/scanToast';
-import type { ScanPlan } from '../types';
-
-export type ScanKind = 'normal' | 'deep' | 'verify' | 'analyze' | null;
+import type { ScanKind, ScanPlan } from '../types';
 
 /**
  * Двофазний глибокий скан (docs/plans/old/two-phase-deep-scan.md): аналіз → звіт → підтверджений запуск.
  * `dialogOpen` — підвантажувати збережений аналіз лише при відкритому діалозі скану; `setScanKind` — спільний із
  * панеллю дій індикатор активного скану.
  */
-export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScanKind: (kind: ScanKind) => void) {
+export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScanKind: (kind: ScanKind | null) => void) {
   const [scanPlan, setScanPlan] = useState<ScanPlan | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   // Чи валідний planToken показуваного звіту (свіжий аналіз — true; історичний — з бекенду).
