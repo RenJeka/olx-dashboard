@@ -1,9 +1,9 @@
 // Генерація синонімів пошукового запиту (docs/plans/old/search-synonyms.md). Stateless — НЕ
 // прив'язано до searchId, бо має працювати ще ДО збереження пошуку (форма створення).
 import type { FastifyInstance } from 'fastify';
-import { ANALYSIS_ERRORS, DEFAULT_MODEL } from '../analysis/constants.js';
+import { ANALYSIS_ERRORS } from '../analysis/constants.js';
 import { requireApiKey } from '../analysis/guards.js';
-import { chat } from '../analysis/openrouter.js';
+import { ask } from '../analysis/llm.js';
 import { parseSynonymsResponse } from '../analysis/parse.js';
 import { buildSynonymsPrompt } from '../analysis/prompts.js';
 import { BadRequestError, errorMessage } from '../errors.js';
@@ -29,9 +29,7 @@ export async function searchSynonymsRoutes(app: FastifyInstance): Promise<void> 
       requireApiKey();
 
       try {
-        const raw = await chat([{ role: 'user', content: buildSynonymsPrompt(query) }], {
-          model: req.body.model ?? DEFAULT_MODEL,
-        });
+        const raw = await ask(buildSynonymsPrompt(query), { model: req.body.model });
         return { synonyms: parseSynonymsResponse(raw) };
       } catch (err) {
         return reply.code(502).send({ error: errorMessage(err) });

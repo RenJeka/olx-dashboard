@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import {
   ANALYSIS_ERRORS,
-  DEFAULT_MODEL,
   DEFAULT_SAMPLE_SIZE,
   MAX_IMPORTED_CRITERIA,
   OPPOSITE_MODE,
@@ -18,7 +17,7 @@ import {
   serializeBaseDisabled,
 } from '../../analysis/baseCriteria.js';
 import { parseCriteriaConfig, phraseKey, serializeCriteriaConfig } from '../../analysis/criteria.js';
-import { chat } from '../../analysis/openrouter.js';
+import { ask } from '../../analysis/llm.js';
 import { excludeOppositeCriteria, parseCriteriaResponse, parseGroupSuggestions } from '../../analysis/parse.js';
 import { remapSearchCriteria } from '../../analysis/criteriaRemap.js';
 import { buildCriteriaPrompt, buildGroupingPrompt, pickSample } from '../../analysis/prompts.js';
@@ -57,10 +56,7 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
     );
 
     try {
-      const raw = await chat([{ role: 'user', content: prompt }], {
-        model: req.body.model ?? DEFAULT_MODEL,
-        reasoning: req.body.reasoning,
-      });
+      const raw = await ask(prompt, req.body);
       return { criteria: excludeOppositeCriteria(parseCriteriaResponse(raw), opposite) };
     } catch (err) {
       return reply.code(502).send({ error: errorMessage(err) });
@@ -85,10 +81,7 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
       requireApiKey();
 
       try {
-        const raw = await chat([{ role: 'user', content: buildGroupingPrompt(search.name, groups, mode) }], {
-          model: req.body.model ?? DEFAULT_MODEL,
-          reasoning: req.body.reasoning,
-        });
+        const raw = await ask(buildGroupingPrompt(search.name, groups, mode), req.body);
         return { groups: parseGroupSuggestions(raw, groups) };
       } catch (err) {
         return reply.code(502).send({ error: errorMessage(err) });

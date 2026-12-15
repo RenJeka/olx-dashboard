@@ -2,9 +2,9 @@
 // цільовий товар (а не аксесуар/запчастину/згадку сумісності). Самодостатній модуль
 // за зразком aiPicks.ts: промпти тримаються тут, числа — з constants.ts, без PII продавця.
 import type { RelevanceItem, RelevanceResponse } from '../types.js';
-import { AUTO_CHUNK_SIZE, DEFAULT_MODEL, RELEVANCE_PROXIMITY_WINDOW } from './constants.js';
+import { AUTO_CHUNK_SIZE, RELEVANCE_PROXIMITY_WINDOW } from './constants.js';
 import { hasApiKey } from './config.js';
-import { chat } from './openrouter.js';
+import { ask } from './llm.js';
 import { buildChunkListings, type PromptListing } from './prompts.js';
 import { chunk } from './promptData.js';
 import { normalizeForMatch, stripHtml } from './text.js';
@@ -275,7 +275,7 @@ export async function runRelevance(
     const prompt = buildRelevancePrompt(target, batch, aliases);
     const validIds = batch.map((l) => l.id);
     try {
-      const raw = await chat([{ role: 'user', content: prompt }], { model: model ?? DEFAULT_MODEL });
+      const raw = await ask(prompt, { model });
       results.push(...parseRelevanceResponse(raw, validIds));
     } catch (err) {
       errors.push(errorMessage(err));

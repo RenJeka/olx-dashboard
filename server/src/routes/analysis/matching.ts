@@ -4,7 +4,6 @@ import {
   ANALYSIS_ERRORS,
   AUTO_CHUNK_SIZE,
   BULLET_PREFIX,
-  DEFAULT_MODEL,
   JSON_EXPORT_INDENT,
   MANUAL_ZIP_CHUNK_SIZE,
   MAX_ANALYZE_IDS,
@@ -17,7 +16,7 @@ import {
 import { requireApiKey, requireMode, requireSearch } from '../../analysis/guards.js';
 import { resolveCriteriaThreshold, runJevMatching } from '../../analysis/jevEngine.js';
 import { ZIP_FILES, numberedFile } from '../../analysis/manualZip.js';
-import { chat } from '../../analysis/openrouter.js';
+import { ask } from '../../analysis/llm.js';
 import { mergeResults, parseMatchingResponse } from '../../analysis/parse.js';
 import {
   PATTERNS_EXAMPLE_JSON,
@@ -62,7 +61,6 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
       return response;
     }
     const descriptions = descriptionMap(listings);
-    const model = req.body.model ?? DEFAULT_MODEL;
 
     const results: AnalyzedListing[] = [];
     const errors: string[] = [];
@@ -70,10 +68,7 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
     for (const batch of chunk(listings, AUTO_CHUNK_SIZE)) {
       const prompt = buildMatchingPrompt(criteria, batch.map(toPromptListing), mode);
       try {
-        const raw = await chat([{ role: 'user', content: prompt }], {
-          model,
-          reasoning: req.body.reasoning,
-        });
+        const raw = await ask(prompt, req.body);
         results.push(...parseMatchingResponse(raw, descriptions, criteria));
       } catch (err) {
         errors.push(errorMessage(err));

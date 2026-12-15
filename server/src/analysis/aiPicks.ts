@@ -1,6 +1,6 @@
 import type { PickCandidate, PickItem, PickResult } from '../types.js';
-import { DEFAULT_MODEL, PICK_TOP_N } from './constants.js';
-import { chat } from './openrouter.js';
+import { PICK_TOP_N } from './constants.js';
+import { ask } from './llm.js';
 import { hasApiKey } from './config.js';
 import {
   FORBID_CONSOLE,
@@ -205,8 +205,6 @@ export async function runAiPicks(
   }
   const prompt = buildPickPrompt(candidates);
   const validIds = candidates.map((c) => c.id);
-  const raw = await chat([{ role: 'user', content: prompt }], {
-    model: model ?? DEFAULT_MODEL,
-  });
+  const raw = await ask(prompt, { model });
   return parsePickResponse(raw, validIds);
 }
