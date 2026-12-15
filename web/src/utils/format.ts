@@ -6,7 +6,7 @@ import { DISPLAY_LOCALE, DISPLAY_TIME_ZONE } from '../constants';
  */
 export function formatPrice(l: Listing): string {
   if (l.price == null) return '—';
-  return `${l.price.toLocaleString('uk-UA')} ${l.currency}`;
+  return `${l.price.toLocaleString(DISPLAY_LOCALE)} ${l.currency}`;
 }
 
 /**
@@ -36,7 +36,7 @@ export function formatPriceRange(from?: number | null, to?: number | null): stri
   const hasFrom = from != null;
   const hasTo = to != null;
   if (!hasFrom && !hasTo) return null;
-  const fmt = (n: number) => n.toLocaleString('uk-UA');
+  const fmt = (n: number) => n.toLocaleString(DISPLAY_LOCALE);
   if (hasFrom && hasTo) return `${fmt(from)} – ${fmt(to)} грн`;
   if (hasFrom) return `від ${fmt(from)} грн`;
   return `до ${fmt(to as number)} грн`;
@@ -99,7 +99,7 @@ export function formatRelativeTime(iso: string): string {
 
 /** Число з розділювачами розрядів (uk-UA). */
 export function formatNumber(n: number): string {
-  return n.toLocaleString('uk-UA');
+  return n.toLocaleString(DISPLAY_LOCALE);
 }
 
 /** Орієнтовна тривалість: «~N с» до хвилини, далі «~N хв». */
@@ -110,7 +110,7 @@ export function formatDuration(sec: number): string {
 
 /** Коротка дата й час (напр. «22 жовт., 17:30») — коли зроблено аналіз. */
 export function formatShortDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('uk-UA', {
+  return new Date(iso).toLocaleString(DISPLAY_LOCALE, {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',

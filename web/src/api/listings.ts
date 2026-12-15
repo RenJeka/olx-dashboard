@@ -4,6 +4,7 @@ import { api } from './base';
 import type { Listing, ListingDetails, ListingPatch, FilterOptions } from '../types';
 import { LISTING_DETAILS_CHUNK } from '../constants';
 import { showErrorToast } from '../utils/toast';
+import { chunk } from '../utils/array';
 
 /** Заголовок тосту, коли зміна оголошення не збереглася (оптимістичну правку відкочено). */
 export const LISTING_UPDATE_ERROR = 'Зміну оголошення не збережено';
@@ -32,13 +33,11 @@ export function useListingsDetails(searchId: number | null, ids: number[]) {
   return useQuery({
     queryKey: qk.listingsDetails(searchId, ids),
     queryFn: async () => {
-      const chunks: number[][] = [];
-      for (let i = 0; i < ids.length; i += LISTING_DETAILS_CHUNK) chunks.push(ids.slice(i, i + LISTING_DETAILS_CHUNK));
       const parts = await Promise.all(
-        chunks.map((chunk) =>
+        chunk(ids, LISTING_DETAILS_CHUNK).map((part) =>
           api<ListingDetails[]>(`/api/searches/${searchId}/listings/details`, {
             method: 'POST',
-            json: { ids: chunk },
+            json: { ids: part },
           }),
         ),
       );

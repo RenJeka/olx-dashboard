@@ -24,14 +24,15 @@ import {
 import { Tooltip } from './ui/tooltip';
 import { useClearLogs, useLogs } from '../api';
 import type { AppLogEntry } from '../types';
+import { DISPLAY_LOCALE } from '../constants';
 
 /** Формат часу журналу: локальний, компактний (дата — лише якщо не сьогодні). */
 function formatTs(ts: string): string {
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return ts;
-  const time = d.toLocaleTimeString('uk-UA', { hour12: false });
+  const time = d.toLocaleTimeString(DISPLAY_LOCALE, { hour12: false });
   const today = new Date().toDateString() === d.toDateString();
-  return today ? time : `${d.toLocaleDateString('uk-UA')} ${time}`;
+  return today ? time : `${d.toLocaleDateString(DISPLAY_LOCALE)} ${time}`;
 }
 
 /** Details-JSON → читабельні пари; stack показуємо окремим блоком. */
