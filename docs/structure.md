@@ -19,7 +19,7 @@ olx-dashboard/
 ├── README.md                 # огляд + швидкий старт
 ├── scripts/
 │   ├── check-doc-links.mjs   # `npm run docs:check`: биті посилання в .md (plans/old і handoffs — лише лінки на доки, заархівований план валідний)
-│   ├── check-layers.mjs      # `npm run layers:check`: напрям залежностей між шарами server/src (без --strict — лише звіт)
+│   ├── check-layers.mjs      # `npm run layers:check`: напрям залежностей між шарами server/src (порушення → вихід 1; --report — лише звіт)
 │   ├── smoke.mjs             # `npm run smoke -- [api-url] [web-url]`: smoke-перевірка деплою (за замовчуванням — прод)
 │   ├── sync-skills.mjs       # `npm run skills:sync|skills:check`: обгортки скілів з skills/ у .claude/ і .agents/
 │   └── test-changed.mjs      # `npm run test:changed [-- <гілка>]`: Vitest лише для тестів змінених файлів в обох workspace

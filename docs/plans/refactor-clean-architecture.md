@@ -197,7 +197,9 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
       (`BULLET_PREFIX`, `parseBullets`, `formatBullets`, `appendBullets` — пара формату pros/cons разом);
       `scraper/` тепер заборонено імпортувати `analysis/` у `check-layers.mjs`. Поведінку закріплено
       `bullets.test.ts` (спершу на старому місці).
-- [ ] 6.5 `check-layers.mjs` → строгий режим.
+- [x] 6.5 `check-layers.mjs` → строгий режим. → строгий за замовчуванням (порушення → вихід 1, отже
+      `npm run check` і CI падають); `--report` — лише звіт, `--strict` прийнято як no-op для сумісності.
+      Порушень: 0 (на старті фази 5 — 8).
 - [ ] Verify: `normalizer.test.ts`, `statusEngine.test.ts`, `refilter.test.ts`, `localFilters.test.ts` зелені;
       test-cases 7, 9.
 
