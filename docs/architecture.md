@@ -363,13 +363,13 @@ flowchart LR
 
 ## 7. Frontend
 
-- `main.tsx` — `QueryClient` з дефолтами `staleTime: 60_000` + `refetchOnWindowFocus: false`
+- `main.tsx` — `QueryClient` з дефолтами `staleTime: QUERY_STALE_TIME_MS` (60 с; часи кешу й опитування — у `constants.ts`) + `refetchOnWindowFocus: false`
   (щоб не перезавантажувати весь список оголошень при кожному фокусі вікна; дані оновлюються
   явно через скан/мутації з точковою інвалідацією). Локальні `staleTime` (`useSession` —
   `Infinity`, `useAnalysisStatus` — 5 хв) перекривають ці дефолти.
-- `api/*.ts` (реекспорт — `api/index.ts`; fetch-обгортка — `api/base.ts`) — TanStack Query хуки: `useSearches`, `useCreateSearch`,
+- `api/*.ts` (реекспорт — `api/index.ts`; fetch-обгортка — `api/base.ts`; ключі кешу — `qk` з `api/keys.ts`, рядкових ключів у хуках немає) — TanStack Query хуки: `useSearches`, `useCreateSearch`,
   `useDeleteSearch`, `useReorderSearches`, `useScan`, `useVerify`, `useScanStatus`,
-  `useSearchStats`, `useListings`, `useUpdateListing`, `useParamKeys`, `useUpdateSearchFilters`.
+  `useSearchStats`, `useListings`, `useUpdateListing`, `useParamKeys`, `usePatchSearch`.
   Легка таблиця (`api/listings.ts`, `docs/plans/old/listings-light-payload.md`): `useListingDetails(id)` —
   повний опис і галерея на вимогу (підказка, діалог опису, `PhotoCell`), `useListingsDetails(searchId, ids)` —
   пакетом порціями по 500 (крок перегляду AI-майстра), `useListingSearch(searchId, query, scope)` — id збігів
@@ -393,14 +393,14 @@ flowchart LR
   (`{cities, sellers}` для дропдаунів Drawer'а, увімкнено лише коли відкрито
   `SearchFiltersDrawer`). `useParamKeys` — закомментовано (заплановано на майбутнє разом з
   UI діапазонів params).
-  `useUpdateSearchFilters()` — `PATCH /api/searches/:id` з `local_filters`, інвалідовує
-  `['searches']` і `['listings', searchId]`, повертає `filtered_out_count`. `useDeleteSearch`
+  `usePatchSearch()` — єдиний `PATCH /api/searches/:id` (редагування, синоніми, архів, проєкт, `local_filters`),
+  інвалідовує `['searches']`; із `local_filters` — ще й `['listings', searchId]` і повертає `filtered_out_count`. `useDeleteSearch`
   інвалідовує `['searches']` і прибирає кеш `['listings', id]`; `useReorderSearches` шле
   `POST /api/searches/:id/move` і інвалідовує `['searches']`.
 - `types/index.ts` — централізований файл з усіма фронтенд-типами: `Listing` (включно з
   `status`, `status_source`, `note`, `filtered_out`, `miss_count`, `olx_status`),
   `ListingStatus`/`LISTING_STATUSES`, `ListingPatch`, `LocalFilters` (`price_range`, `cities`,
-  `sellers`; старі `exclude_keywords`/`ranges` закомментовано), `ParamKeyInfo`, `FilterOptions`,
+  `sellers`; старі `exclude_keywords`/`ranges` закомментовано), `FilterOptions`,
   `LastScanInfo`, `SearchStats`, `Search` (включно з `sort_order`, `visible_total_count`,
   `local_filters`), `NewSearchInput`, `StoredTableState` тощо — дзеркало відповідних типів
   `server/src/types.ts`.
@@ -507,17 +507,18 @@ flowchart LR
     через Portal, незалежно від Drawer/aside-обгортки).
   - `SearchesPanel.tsx` — `Accordion.Root`: секції-проєкти (`ProjectAccordionItem` на кожен
     проєкт із `useProjects()`) + «Без проєкту»/«Архів» (`SearchGroupAccordionItem`, спільний) +
-    кнопки «Новий проєкт» (`LuFolderPlus` → `ProjectCreateDialog`) і «Новий пошук». Активні пошуки
+    кнопки «Новий проєкт» (`LuFolderPlus` → `ProjectNameDialog`) і «Новий пошук». Активні пошуки
     групуються за `project_id`; усі секції розкриті за замовчуванням (`docs/plans/old/projects.md`).
   - `SearchGroupAccordionItem.tsx` — список `SearchRow` з `isFirst`/`isLast` за індексом
     (стрілки реордеру `LuChevronUp`/`LuChevronDown`, `useReorderSearches`, disabled на краях —
     лише для активних, архівні їх не показують).
   - `ProjectAccordionItem.tsx` — секція-акордеон одного проєкту: заголовок із меню проєкту
-    (`LuEllipsisVertical` → «Перейменувати»/«Видалити», `ProjectEditDialog`/`ProjectDeleteDialog`)
+    (`LuEllipsisVertical` → «Перейменувати»/«Видалити», `ProjectNameDialog`/`ConfirmDeleteDialog`)
     і стрілками реордеру проєкту (`useReorderProjects`) ПОЗА тригером (тригер — `<button>`),
     усередині — список `SearchRow` цього проєкту.
-  - `ProjectCreateDialog.tsx`/`ProjectEditDialog.tsx`/`ProjectDeleteDialog.tsx` — діалоги
-    створення/перейменування (поле «Назва») та підтвердження видалення (пошуки переходять у
+  - `ProjectNameDialog.tsx` — діалог створення/перейменування (поле «Назва»; запит і тости — у `SearchesPanel` /
+    `ProjectAccordionItem`);
+    видалення проєкту підтверджує спільний `components/ConfirmDeleteDialog.tsx` (пошуки переходять у
     «Без проєкту», не видаляються).
   - `SearchCreateDialog.tsx` — модалка створення пошуку (назва/запит/ціна/варіанти), відкривається кнопкою
     «Новий пошук» у `SearchesPanel`; стан і `submit` — у хуку `hooks/useNewSearchForm.ts`.
@@ -527,12 +528,12 @@ flowchart LR
   - `SearchRowMenu.tsx` — 3-dot меню (`Menu.Root`, іконка `LuEllipsisVertical`) — «Редагувати»/
     «Фільтри» (`LuFilter`, відкриває `SearchFiltersDrawer`)/«Варіанти пошуку»/«Перемістити в
     проєкт» (вкладене підменю `Menu.TriggerItem` зі списком проєктів + «Без проєкту»,
-    `useAssignSearchToProject`)/«Архівувати»/«Видалити» (`LuTrash2`, `color="fg.error"`).
-  - `SearchDeleteDialog.tsx` — `DialogRoot role="alertdialog"` підтвердження видалення (каскадно
+    `usePatchSearch` з `project_id`)/«Архівувати»/«Видалити» (`LuTrash2`, `color="fg.error"`).
+  - Видалення пошуку підтверджує `components/ConfirmDeleteDialog.tsx` (`DialogRoot role="alertdialog"`; каскадно
     через `useDeleteSearch`; якщо видалено активний пошук — `onSelect(null)`).
   - `SearchFiltersDrawer.tsx` — Drawer редактора `local_filters`: діапазон цін (`Input` мін/макс),
     місто і продавець — `NativeSelect` (варіанти з `useFilterOptions`) + `Tag.Root` chips з
-    видаленням. «Зберегти» → `useUpdateSearchFilters()` → toast з `filtered_out_count`.
+    видаленням. «Зберегти» → `usePatchSearch()` з `local_filters` → toast з `filtered_out_count`.
     Прев'ю незбережених фільтрів — у пам'яті через `previewHideReason` (`utils/listingVisibility.ts`):
     «Всього» = скільки покаже таблиця (підказка — у базі / приховано нерелевантних / приховано
     фільтрами); число біля категорії в `local-filters/CategoryFilter.tsx` = скільки покаже таблиця,

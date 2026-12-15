@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api, apiBlob } from './base';
 import { downloadBlob } from '../utils/download';
 import type { AnalysisEngine, RelevanceItem, RelevanceResponse } from '../types';
@@ -6,7 +7,7 @@ import type { AnalysisEngine, RelevanceItem, RelevanceResponse } from '../types'
 /** Цільовий товар фільтра (передзаповнюється query, якщо ще не збережений). */
 export function useRelevanceTarget(searchId: number | null) {
   return useQuery({
-    queryKey: ['relevance-target', searchId],
+    queryKey: qk.relevanceTarget(searchId),
     queryFn: () => api<{ target: string }>(`/api/searches/${searchId}/relevance/target`),
     enabled: searchId != null,
   });
@@ -22,7 +23,7 @@ export function useSaveRelevanceTarget() {
         json: { target },
       }),
     onSuccess: (_data, { searchId }) =>
-      qc.invalidateQueries({ queryKey: ['relevance-target', searchId] }),
+      qc.invalidateQueries({ queryKey: qk.relevanceTarget(searchId) }),
   });
 }
 
@@ -34,8 +35,7 @@ export function useRelevancePreview(
   enabled: boolean,
 ) {
   return useQuery({
-    // Ключ компактний: повний масив ids може бути великим — досить сигнатури scope.
-    queryKey: ['relevance-preview', searchId, target, ids.length, ids[0] ?? null, ids[ids.length - 1] ?? null],
+    queryKey: qk.relevancePreview(searchId, target, ids),
     queryFn: () =>
       api<{ total: number; candidates: number; autoRejected: number }>(
         `/api/searches/${searchId}/relevance/preview`,
@@ -109,7 +109,7 @@ export function useCommitRelevance() {
         json: { items, source },
       }),
     onSuccess: (_data, { searchId }) =>
-      qc.invalidateQueries({ queryKey: ['listings', searchId] }),
+      qc.invalidateQueries({ queryKey: qk.listings(searchId) }),
   });
 }
 

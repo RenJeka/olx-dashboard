@@ -57,12 +57,6 @@ export interface LocalFilters {
   };
 }
 
-/** Розподіл ключів params цього пошуку (з GET /api/searches/:id/param-keys) — для конструктора діапазонів. */
-export interface ParamKeyInfo {
-  key: string;
-  samples: string[];
-}
-
 /**
  * Вузол дерева категорій OLX (facet з останнього скану).
  * `id` — category id (= Listing.category_id); `path` — назви предків root→leaf;

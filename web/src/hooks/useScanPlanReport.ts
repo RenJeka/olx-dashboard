@@ -1,26 +1,22 @@
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../api';
+import { ApiError, useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../api';
 import { toaster } from '../components/ui/toaster';
 import { SCAN_PLAN_TTL_MIN } from '../constants';
-import { describeScanResult, isUserAbort } from '../utils/scanRun';
-import type { ScanPlan } from '../types';
-
-export type ScanKind = 'normal' | 'deep' | 'verify' | 'analyze' | null;
+import { toastScanFailure, toastScanResult } from '../utils/scanToast';
+import type { ScanKind, ScanPlan } from '../types';
 
 /**
  * Двофазний глибокий скан (docs/plans/old/two-phase-deep-scan.md): аналіз → звіт → підтверджений запуск.
  * `dialogOpen` — підвантажувати збережений аналіз лише при відкритому діалозі скану; `setScanKind` — спільний із
  * панеллю дій індикатор активного скану.
  */
-export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScanKind: (kind: ScanKind) => void) {
+export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScanKind: (kind: ScanKind | null) => void) {
   const [scanPlan, setScanPlan] = useState<ScanPlan | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   // Чи валідний planToken показуваного звіту (свіжий аналіз — true; історичний — з бекенду).
   const [planValid, setPlanValid] = useState(true);
   const [analyzedAt, setAnalyzedAt] = useState<string | null>(null);
 
-  const qc = useQueryClient();
   const analyze = useAnalyzeScan();
   const runPlanMutation = useRunScanPlan();
   // Останній збережений аналіз — підвантажуємо при відкритому діалозі (для перегляду без зондування).
@@ -57,16 +53,8 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
           setPlanValid(true);
           setAnalyzedAt(new Date().toISOString());
           setReportOpen(true);
-          qc.invalidateQueries({ queryKey: ['last-analysis', searchId] });
         },
-        onError: (err) =>
-          isUserAbort(err)
-            ? toaster.create({ type: 'info', title: 'Аналіз зупинено' })
-            : toaster.create({
-                type: 'error',
-                title: 'Помилка аналізу',
-                description: err instanceof Error ? err.message : String(err),
-              }),
+        onError: (err) => toastScanFailure(err, 'Аналіз зупинено', 'Помилка аналізу'),
         onSettled: () => setScanKind(null),
       },
     );
@@ -81,25 +69,21 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
       { searchId, planToken: scanPlan.planToken },
       {
         onSuccess: (r) => {
-          const { title, description } = describeScanResult(r, true);
-          toaster.create({ type: r.stopped ? 'info' : 'success', title, description });
+          toastScanResult(r, true);
           setScanPlan(null);
-          // План одноразовий — після запуску збережений аналіз стає невалідним для повторного run.
-          qc.invalidateQueries({ queryKey: ['last-analysis', searchId] });
         },
         onError: (err) => {
-          if (isUserAbort(err)) {
-            toaster.create({ type: 'info', title: 'Скан зупинено' });
-            return;
+          // Сервер відповідає 410 Gone, коли план застарів або вже використаний.
+          if (err instanceof ApiError && err.status === 410) {
+            toaster.create({
+              type: 'error',
+              title: 'План застарів',
+              description: `Повторіть аналіз — план діє лише ${SCAN_PLAN_TTL_MIN} хвилин.`,
+            });
+            setPlanValid(false);
+          } else {
+            toastScanFailure(err, 'Скан зупинено', 'Помилка скану');
           }
-          const message = err instanceof Error ? err.message : String(err);
-          const isStale = message.includes('застарів');
-          toaster.create({
-            type: 'error',
-            title: isStale ? 'План застарів' : 'Помилка скану',
-            description: isStale ? `Повторіть аналіз — план діє лише ${SCAN_PLAN_TTL_MIN} хвилин.` : message,
-          });
-          if (isStale) setPlanValid(false);
         },
         onSettled: () => setScanKind(null),
       },

@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { useScan, useVerify, useSearchStats, useScanStatus, useStopScan } from '../api';
 import { toaster } from '../components/ui/toaster';
+import { showErrorToast } from '../utils/toast';
 import { useSettingsStore } from '../stores/settingsStore';
-import { describeScanResult, estimateDeepScan, isUserAbort } from '../utils/scanRun';
-import type { Search } from '../types';
-import { useScanPlanReport, type ScanKind } from './useScanPlanReport';
+import { estimateDeepScan } from '../utils/scanRun';
+import { toastScanFailure, toastScanResult } from '../utils/scanToast';
+import type { ScanKind, Search } from '../types';
+import { useScanPlanReport } from './useScanPlanReport';
 
 /**
  * Хук керування станом та логікою панелі дій пошуку (сканування, перевірка неактивних,
  * двофазний глибокий скан — аналіз → звіт → підтверджений запуск — у useScanPlanReport).
  */
 export function useSearchActionPanel(search: Search) {
-  const [scanKind, setScanKind] = useState<ScanKind>(null);
+  const [scanKind, setScanKind] = useState<ScanKind | null>(null);
   const [confirmDeepOpen, setConfirmDeepOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -29,7 +31,7 @@ export function useSearchActionPanel(search: Search) {
 
   // ── Обчислення для глибокого скану ──────────────────────────────────────────
   const visibleTotal = search.visible_total_count;
-  const { willSplit, deepScanBuckets, deepScanRequests, deepScanMinutes } = estimateDeepScan(visibleTotal);
+  const deepScan = estimateDeepScan(visibleTotal);
 
   // ── Методи ────────────────────────────────────────────────────────────────
   function startDeepScan() {
@@ -46,18 +48,8 @@ export function useSearchActionPanel(search: Search) {
     scan.mutate(
       { searchId: search.id, deep },
       {
-        onSuccess: (r) => {
-          const { title, description } = describeScanResult(r, deep);
-          toaster.create({ type: r.stopped ? 'info' : 'success', title, description });
-        },
-        onError: (err) =>
-          isUserAbort(err)
-            ? toaster.create({ type: 'info', title: 'Скан зупинено' })
-            : toaster.create({
-                type: 'error',
-                title: 'Помилка скану',
-                description: err instanceof Error ? err.message : String(err),
-              }),
+        onSuccess: (r) => toastScanResult(r, deep),
+        onError: (err) => toastScanFailure(err, 'Скан зупинено', 'Помилка скану'),
         onSettled: () => setScanKind(null),
       },
     );
@@ -67,12 +59,7 @@ export function useSearchActionPanel(search: Search) {
   function stopScan() {
     if (!isScanning) return;
     stopMutation.mutate(search.id, {
-      onError: (err) =>
-        toaster.create({
-          type: 'error',
-          title: 'Не вдалося зупинити',
-          description: err instanceof Error ? err.message : String(err),
-        }),
+      onError: (err) => showErrorToast('Не вдалося зупинити', err),
     });
   }
 
@@ -86,14 +73,7 @@ export function useSearchActionPanel(search: Search) {
           description: `Перевірено ${r.checked} · живих ${r.alive} · мертвих ${r.dead} · реактивовано ${r.reactivated} · вимкнено ${r.disabled_count} · дозаповнено ${r.backfilled}`,
         });
       },
-      onError: (err) =>
-        isUserAbort(err)
-          ? toaster.create({ type: 'info', title: 'Перевірку зупинено' })
-          : toaster.create({
-              type: 'error',
-              title: 'Помилка перевірки',
-              description: err instanceof Error ? err.message : String(err),
-            }),
+      onError: (err) => toastScanFailure(err, 'Перевірку зупинено', 'Помилка перевірки'),
       onSettled: () => setScanKind(null),
     });
   }
@@ -121,10 +101,7 @@ export function useSearchActionPanel(search: Search) {
 
     // Обчислення
     visibleTotal,
-    willSplit,
-    deepScanBuckets,
-    deepScanRequests,
-    deepScanMinutes,
+    deepScan,
 
     // Дії
     startDeepScan,

@@ -1,4 +1,5 @@
 import { useAnalysisWizardStore } from '../../stores/analysisWizardStore';
+import { toggleInSet } from '../../utils/array';
 import { useSaveCriteria } from '../../api';
 import { showErrorToast } from '../../utils/toast';
 import { toaster } from '../../components/ui/toaster';
@@ -48,12 +49,7 @@ export function useAnalysisCriteria(searchId: number, savedCriteria: CriteriaCon
   });
 
   function toggleCriterion(c: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(c)) next.delete(c);
-      else next.add(c);
-      return next;
-    });
+    setSelected((prev) => toggleInSet(prev, c));
   }
 
   function addCustom() {

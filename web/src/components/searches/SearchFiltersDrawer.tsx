@@ -13,7 +13,8 @@ import {
 } from '../ui/drawer';
 import { Tooltip } from '../ui/tooltip';
 import { toaster } from '../ui/toaster';
-import { useFilterOptions, useUpdateSearchFilters, useListings } from '../../api';
+import { showErrorToast } from '../../utils/toast';
+import { useFilterOptions, usePatchSearch, useListings } from '../../api';
 import { buildLocalFiltersPayload, withoutCategoryFilter } from '../../utils/localFilters';
 import { parsePriceRange, formatPriceRange } from '../../utils/format';
 import { useLocalFiltersForm } from '../../hooks/useLocalFiltersForm';
@@ -35,7 +36,7 @@ interface Props {
 /** Drawer редактора локальних фільтрів пошуку: ціна / місто / продавець / плюси / мінуси. */
 export function SearchFiltersDrawer({ search, open, onOpenChange }: Props) {
   const { data: filterOptions } = useFilterOptions(search.id, open);
-  const updateFilters = useUpdateSearchFilters();
+  const updateFilters = usePatchSearch();
 
   const {
     state,
@@ -120,7 +121,7 @@ export function SearchFiltersDrawer({ search, open, onOpenChange }: Props) {
     const localFilters = buildLocalFiltersPayload(state);
 
     updateFilters.mutate(
-      { searchId: search.id, local_filters: localFilters },
+      { searchId: search.id, patch: { local_filters: localFilters } },
       {
         onSuccess: (result) =>
           toaster.create({
@@ -128,12 +129,7 @@ export function SearchFiltersDrawer({ search, open, onOpenChange }: Props) {
             title: 'Фільтри збережено',
             description: `Перераховано: ${result.filtered_out_count ?? 0} приховано`,
           }),
-        onError: (err) =>
-          toaster.create({
-            type: 'error',
-            title: 'Помилка збереження фільтрів',
-            description: err instanceof Error ? err.message : String(err),
-          }),
+        onError: (err) => showErrorToast('Помилка збереження фільтрів', err),
       },
     );
   }

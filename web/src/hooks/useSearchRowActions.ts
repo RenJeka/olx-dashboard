@@ -1,4 +1,4 @@
-import { useArchiveSearch, useDeleteSearch, useReorderSearches } from '../api';
+import { usePatchSearch, useDeleteSearch, useReorderSearches } from '../api';
 import { toaster } from '../components/ui/toaster';
 import { showErrorToast } from '../utils/toast';
 import type { Search } from '../types';
@@ -14,14 +14,14 @@ export interface SearchRowActions {
 
 /** Мутації та обробники дій рядка пошуку: архівування, видалення, пересортування. */
 export function useSearchRowActions(search: Search): SearchRowActions {
-  const archiveSearch = useArchiveSearch();
+  const archiveSearch = usePatchSearch();
   const deleteSearch = useDeleteSearch();
   const reorderSearch = useReorderSearches();
   const isArchived = search.archived === 1;
 
   function handleArchiveToggle() {
     archiveSearch.mutate(
-      { searchId: search.id, archived: !isArchived },
+      { searchId: search.id, patch: { archived: isArchived ? 0 : 1 } },
       {
         onSuccess: () =>
           toaster.create({

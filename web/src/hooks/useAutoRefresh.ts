@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useScan, useSearches } from '../api';
 import { toaster } from '../components/ui/toaster';
 import { useSettingsStore } from '../stores/settingsStore';
-import { AUTO_REFRESH_PAUSE_MAX_MS, AUTO_REFRESH_PAUSE_MIN_MS } from '../constants';
+import { AUTO_REFRESH_EMPTY_TOAST_MS, AUTO_REFRESH_PAUSE_MAX_MS, AUTO_REFRESH_PAUSE_MIN_MS } from '../constants';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -61,7 +61,7 @@ export function useAutoRefresh(): void {
           totalNew > 0
             ? `Автооновлення: +${totalNew} нових серед ${list.length} пошуків`
             : 'Автооновлення: новин немає',
-        duration: totalNew > 0 ? undefined : 3000,
+        duration: totalNew > 0 ? undefined : AUTO_REFRESH_EMPTY_TOAST_MS,
       });
     }
 

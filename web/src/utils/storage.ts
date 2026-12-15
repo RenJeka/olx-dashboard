@@ -1,4 +1,3 @@
-import type { VisibilityState } from '@tanstack/react-table';
 import type { StoredTableState } from '../types';
 import {
   DEFAULT_ANALYSIS_MODEL,

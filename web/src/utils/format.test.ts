@@ -3,6 +3,7 @@ import { BASE_TIME, makeListing } from '../test/factories';
 import { runCases } from '../test/table';
 import {
   countProsConsItems,
+  daysSince,
   formatAiUsage,
   formatDate,
   formatDuration,
@@ -13,6 +14,7 @@ import {
   parsePriceRange,
   pluralUk,
   stripDescriptionHtml,
+  sumAiUsage,
 } from './format';
 
 // Рядок на виході — і є результат цих функцій, тож порівнюємо його цілком. Пробіли-розділювачі розрядів
@@ -97,5 +99,32 @@ describe('format', () => {
       run: () => formatAiUsage({ requests: 120, cost: 0.00421 }),
       expected: expect.stringMatching(/120.*\$0\.0042$/),
     },
+  ]);
+});
+
+describe('sumAiUsage', () => {
+  runCases([
+    {
+      name: 'sumAiUsage — складає запити й вартість порцій, порція без usage — нуль',
+      run: () => sumAiUsage([{ usage: { requests: 2, cost: 0.5 } }, {}, { usage: { requests: 3, cost: 0.25 } }]),
+      expected: { requests: 5, cost: 0.75 },
+    },
+    {
+      name: 'sumAiUsage — порожній список — нулі',
+      run: () => sumAiUsage([]),
+      expected: { requests: 0, cost: 0 },
+    },
+  ]);
+});
+
+describe('daysSince', () => {
+  // Дати — через локальний конструктор: межа дня в daysSince — локальна північ, тож тест не залежить від поясу.
+  const now = new Date(2026, 5, 10, 12, 0);
+  const at = (day: number, hour: number) => new Date(2026, 5, day, hour, 0).toISOString();
+  runCases([
+    { name: 'daysSince — сьогодні, навіть пізніше за «зараз»', run: () => daysSince(at(10, 23), now), expected: 0 },
+    { name: 'daysSince — учора пізно ввечері — 1 день', run: () => daysSince(at(9, 23), now), expected: 1 },
+    { name: 'daysSince — тиждень тому', run: () => daysSince(at(3, 8), now), expected: 7 },
+    { name: 'daysSince — завтра — від\'ємне', run: () => daysSince(at(11, 1), now), expected: -1 },
   ]);
 });

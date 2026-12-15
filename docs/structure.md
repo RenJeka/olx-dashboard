@@ -208,8 +208,9 @@ olx-dashboard/
         ├── api/
         │   ├── index.ts      # барель-експорт усіх API хуків
         │   ├── base.ts       # HTTP-клієнт: спільний request (credentials: 'include', VITE_API_BASE-префікс, тіло з `json`, подія auth:unauthorized на 401, ApiError зі статусом) → api<T> (JSON) і apiBlob (файл)
-        │   ├── searches.ts   # CRUD пошуків, статистика
-        │   ├── projects.ts   # CRUD проєктів + useAssignSearchToProject (docs/plans/old/projects.md)
+        │   ├── keys.ts       # qk — ключі кешу TanStack Query (з id — один запис, без аргументу — префікс для інвалідації)
+        │   ├── searches.ts   # CRUD пошуків, статистика, usePatchSearch — єдиний PATCH пошуку
+        │   ├── projects.ts   # CRUD проєктів (docs/plans/old/projects.md); пошук у проєкт — usePatchSearch з project_id
         │   ├── listings.ts   # оголошення, фільтри
         │   ├── scanner.ts    # скан, verify, прогрес сканування, useAnalyzeScan/useRunScanPlan (двофазний deep-скан)
         │   ├── analysis.ts   # LLM-аналіз (мінуси/плюси)
@@ -223,13 +224,11 @@ olx-dashboard/
         │   │   ├── SearchesPanel.tsx       # Accordion.Root: секції-проєкти + «Без проєкту»/«Архів» + кнопки «Новий проєкт»/«Новий пошук»
         │   │   ├── SearchGroupAccordionItem.tsx # спільна секція акордеону зі списком SearchRow (без проєкту/архівовані)
         │   │   ├── ProjectAccordionItem.tsx # секція-акордеон проєкту: меню (перейменувати/видалити) + реордер + список SearchRow (docs/plans/old/projects.md)
-        │   │   ├── ProjectCreateDialog.tsx # модалка створення проєкту (назва)
-        │   │   ├── ProjectEditDialog.tsx   # модалка перейменування проєкту
-        │   │   ├── ProjectDeleteDialog.tsx # alert-діалог видалення проєкту (пошуки → «Без проєкту», не видаляються)
+        │   │   ├── MoveButtons.tsx         # пара стрілок ручного порядку ↑/↓ (проєкт, пошук)
+        │   │   ├── ProjectNameDialog.tsx   # модалка назви проєкту — створення і перейменування (запит — у викликача)
         │   │   ├── SearchCreateDialog.tsx  # модалка створення пошуку (кнопка «Новий пошук»; стан — useNewSearchForm)
         │   │   ├── SearchRow.tsx           # рядок пошуку: назва/запит/ціна, бейдж синонімів, реордер ↑/↓, SearchRowMenu
         │   │   ├── SearchRowMenu.tsx       # 3-dot меню рядка (редагувати/фільтри/варіанти/перемістити в проєкт/архів/видалення)
-        │   │   ├── SearchDeleteDialog.tsx  # alert-діалог підтвердження видалення пошуку
         │   │   ├── SearchVariantsDialog.tsx # контрольований модал «Варіанти пошуку»: синоніми query (docs/plans/old/search-synonyms.md) — список + генерація авто/ручна (ManualAssistant)
         │   │   ├── SearchFiltersDrawer.tsx # Drawer "Фільтри пошуку" (обгортка)
         │   │   ├── local-filters/          # компоненти локальних фільтрів
@@ -301,7 +300,8 @@ olx-dashboard/
         │   │       ├── AnalysisSection.tsx    # секція "AI-аналіз" (статус ключа, рушій LLM/Jev, модель, поріг Jev, reasoning, додаткові критерії, вхід у вікно «Базові плюси й мінуси»)
         │   │       └── ColumnsSection.tsx     # секція "Колонки таблиці" (перевпорядкування drag-and-drop, видимість колонок)
         │   ├── DescriptionDialog.tsx # модалка повного опису оголошення (фото/ціна/опис/посилання)
-        │   ├── ConfirmActionDialog.tsx # узагальнена alertdialog-модалка підтвердження (видалення тощо)
+        │   ├── ConfirmActionDialog.tsx # alertdialog підтвердження довгої дії з «Більше не питати» (глибокий скан, перезапис)
+        │   ├── ConfirmDeleteDialog.tsx # alertdialog підтвердження видалення (проєкт, пошук): заголовок і наслідки — від викликача
         │   ├── ErrorBoundary.tsx  # глобальний перехоплювач помилок рендеру React
         │   ├── table/             # компоненти таблиці оголошень
         │   │   ├── index.ts       # барель-експорт основних частин таблиці (Header, Body, Pagination, FilterBar)
@@ -372,14 +372,16 @@ olx-dashboard/
         │   ├── analysis.ts       # AI аналіз, relevance, aiPicks
         │   └── index.ts          # barrel-файл експорту типів
         └── utils/                # тести чистих функцій — поруч: <модуль>.test.ts (docs/development.md §7)
-            ├── format.ts         # хелпери форматування (ціна, дата/відносний час, чистка HTML-опису)
-            ├── scanRun.ts        # isUserAbort(), describeScanResult() (тости скану), estimateDeepScan() (оцінка діапазонів/запитів/хвилин)
+            ├── format.ts         # хелпери форматування (ціна, дата/відносний час, чистка HTML-опису, вартість AI — formatAiUsage/sumAiUsage, daysSince — календарні дні від дати)
+            ├── scanRun.ts        # isUserAbort(), describeScanResult() (тости скану), estimateDeepScan() (оцінка діапазонів/запитів/хвилин), describeDeepScanConfirm() (текст підтвердження)
+            ├── scanToast.ts      # toastScanResult()/toastScanFailure() — тости підсумку й збою скану, перевірки, аналізу
             ├── status.ts         # STATUS_LABELS, STATUS_COLORS (re-export із theme/palette), isMutedStatus()
             ├── listingVisibility.ts # єдиний предикат видимості рядка (passesNoiseFilters/isAiPickCandidate/isListingVisible/previewHideReason) — спільний для таблиці, лічильників вкладок і обсягу AI-аналізу
             ├── aiScope.ts        # єдине джерело обсягу AI (AiScope all/tab/selected/candidates, getScopeIds/Counts, getDefaultScope, buildScopeLabel)
             ├── storage.ts        # збереження/завантаження стану сортування та розмірів колонок таблиці у localStorage
             ├── text.ts           # escapeRegExp() — спільне для HighlightText та підсвітки evidence
-            ├── array.ts          # chunk() — клієнтське чанкування запитів/записів
+            ├── array.ts          # chunk() — клієнтське чанкування; runInChunks() — послідовні запити порціями з прогресом; toggleInSet()
+            ├── criteria.ts       # критерії плюсів/мінусів: ключ формулювання, поглинання синонімів, лічильники, toggleGroupEnabled/detachGroupAlias/matchesCriterionFilter (обидва вікна критеріїв)
             ├── download.ts       # downloadBlob()/downloadText() — завантаження файлів (експорт, ручний пакет)
             ├── clipboard.ts      # copyToClipboard() — копіювання + toast «Скопійовано»
             ├── olxCategoryTree.ts # дерево категорій OLX з плоского списку: індекс, предки, шлях, пошук, плаский показ
@@ -421,7 +423,7 @@ olx-dashboard/
 | Автооновлення (фон) | `web/src/hooks/useAutoRefresh.ts`, `web/src/components/settings/SettingsDrawer.tsx` (секція `AutoRefreshSection`), `web/src/utils/storage.ts` |
 | LLM-аналіз (мінуси/плюси, OpenRouter + ручний режим) | `server/src/analysis/*`, `server/src/routes/analysis/*`, `server/src/export/xlsx.ts`, `web/src/components/analysis/*`, `web/src/components/settings/sections/AnalysisSection.tsx` + `docs/plans/old/llm-analysis.md` |
 | Синоніми пошукового запиту (мульти-query скан, генерація, alias у AI-фільтрі) | `server/src/scanner/fetchOrchestrator.ts` (`fetchAllQueries`), `server/src/routes/searchSynonyms.ts`, `server/src/analysis/relevance.ts`, `server/src/db/repos/analysis.ts` (`getRelevanceAliases`), `web/src/components/searches/SearchVariantsDialog.tsx` + `docs/plans/old/search-synonyms.md` |
-| Проєкти (групування пошуків в акордеони) | `server/src/routes/projects.ts`, `searches.project_id` (`server/src/db/schema.sql`/`db.ts`), `web/src/api/projects.ts`, `web/src/components/searches/{SearchesPanel,ProjectAccordionItem,ProjectCreateDialog,ProjectEditDialog,ProjectDeleteDialog,SearchRowMenu}.tsx` + `docs/plans/old/projects.md` |
+| Проєкти (групування пошуків в акордеони) | `server/src/routes/projects.ts`, `searches.project_id` (`server/src/db/schema.sql`/`db.ts`), `web/src/api/projects.ts`, `web/src/components/searches/{SearchesPanel,ProjectAccordionItem,ProjectNameDialog,SearchRowMenu}.tsx`, `web/src/components/ConfirmDeleteDialog.tsx` + `docs/plans/old/projects.md` |
 | Чесний статус активності (`olx_status`): поріг disable deep=1/normal=2, перезапис death-детекторами, бейдж+свіжість, ручний інлайн-override | `server/src/scraper/statusEngine.ts` (`threshold`, `olx_status='inactive'`), `server/src/scanner/scanFinalize.ts` (виклик `deep?1:2`), `server/src/scanner/verifyScan.ts` (verify `olx_status='removed'/'active'`), `server/src/routes/listings.ts` (PATCH `olx_status`), `web/src/components/table/ActivityCell.tsx` + `columns.tsx` (колонка «Активність») + `docs/plans/old/honest-olx-status.md` |
 | Оптимізація запису у Turso (діф перед upsert, прибраний індекс `last_seen`, батч statusEngine) | `server/src/scraper/normalizer.ts` (`hasBusinessChange`, `TOUCH_PREFIX`/`TOUCH_SUFFIX`, touch once/day), `server/src/scraper/statusEngine.ts` (`db.batch`), `server/src/db/{schema.sql,db.ts}` (DROP `idx_listings_search_lastseen`) + `docs/plans/old/turso-write-optimization.md` |
 | Логування (журнал помилок зі scope/stage, перегляд в UI) | `server/src/logger.ts` (pino, `logError`/`logWarn`), `app_logs` у `server/src/db/schema.sql`, `server/src/routes/logs.ts`, глобальні перехоплювачі в `server/src/index.ts` (`setErrorHandler`, `unhandledRejection`/`uncaughtException`), `web/src/api/logs.ts`, `web/src/components/LogsDialog.tsx` (кнопка в `Header.tsx`) + `docs/plans/old/logging-system.md` |

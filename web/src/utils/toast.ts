@@ -1,10 +1,19 @@
 import { toaster } from '../components/ui/toaster';
 
-/** Показує error-тост з описом помилки (замінює дублікат у AI-діалогах). */
-export function showErrorToast(title: string, err: unknown) {
+/** Текст помилки для показу людині: `message` для Error, інакше рядкове подання. */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Показує error-тост із текстом помилки в описі.
+ * `id` — один тост на кілька однакових збоїв поспіль (тостер оновлює наявний замість нового).
+ */
+export function showErrorToast(title: string, err: unknown, id?: string) {
   toaster.create({
+    id,
     type: 'error',
     title,
-    description: err instanceof Error ? err.message : String(err),
+    description: errorMessage(err),
   });
 }

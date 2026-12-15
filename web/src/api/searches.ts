@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
 import { useListings } from './listings';
 import { computeListingStats } from '../utils/searchStats';
@@ -14,7 +15,7 @@ import type {
 
 export function useSearches() {
   return useQuery({
-    queryKey: ['searches'],
+    queryKey: qk.searches(),
     queryFn: () => api<Search[]>('/api/searches'),
   });
 }
@@ -38,7 +39,7 @@ export function useCreateSearch() {
         },
       });
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }
 
@@ -48,8 +49,8 @@ export function useDeleteSearch() {
     mutationFn: (searchId: number) =>
       api<{ deleted: boolean }>(`/api/searches/${searchId}`, { method: 'DELETE' }),
     onSuccess: (_data, searchId) => {
-      qc.invalidateQueries({ queryKey: ['searches'] });
-      qc.removeQueries({ queryKey: ['listings', searchId] });
+      qc.invalidateQueries({ queryKey: qk.searches() });
+      qc.removeQueries({ queryKey: qk.listings(searchId) });
     },
   });
 }
@@ -62,7 +63,7 @@ export function useReorderSearches() {
         method: 'POST',
         json: { direction },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }
 
@@ -74,7 +75,7 @@ export function useReorderSearches() {
  */
 export function useSearchStats(searchId: number | null) {
   const lastScanQuery = useQuery({
-    queryKey: ['search-stats', searchId],
+    queryKey: qk.searchStats(searchId),
     queryFn: () => api<LastScanResponse>(`/api/searches/${searchId}/stats`),
     enabled: searchId != null,
   });
@@ -89,56 +90,29 @@ export function useSearchStats(searchId: number | null) {
   return { ...lastScanQuery, data };
 }
 
-/** Загальне редагування пошуку (назва/запит/api_filters/синоніми) — docs/plans/old/search-row-edit.md. */
-export function useUpdateSearch() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      searchId,
-      name,
-      query,
-      api_filters,
-      query_synonyms,
-    }: {
-      searchId: number;
-      name?: string;
-      query?: string;
-      api_filters?: unknown;
-      query_synonyms?: string[];
-    }) =>
-      api<Search>(`/api/searches/${searchId}`, {
-        method: 'PATCH',
-        json: { name, query, api_filters, query_synonyms },
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
-  });
+/** Поля PATCH /api/searches/:id — будь-яка підмножина (snake_case, як у DTO). */
+export interface SearchPatch {
+  name?: string;
+  query?: string;
+  api_filters?: unknown;
+  query_synonyms?: string[];
+  archived?: 0 | 1;
+  project_id?: number | null;
+  local_filters?: LocalFilters;
 }
 
-/** Архівувати/розархівувати пошук (docs/plans/old/archive-searches.md). */
-export function useArchiveSearch() {
+/**
+ * PATCH /api/searches/:id: редагування, синоніми, архів, проєкт, локальні фільтри. Зміна `local_filters`
+ * ретроактивно перераховує filtered_out (відповідь — з `filtered_out_count`), тож тоді перечитуються й оголошення.
+ */
+export function usePatchSearch() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ searchId, archived }: { searchId: number; archived: boolean }) =>
-      api<Search>(`/api/searches/${searchId}`, {
-        method: 'PATCH',
-        json: { archived: archived ? 1 : 0 },
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['searches'] }),
-  });
-}
-
-/** PATCH local_filters → ретроактивний перерахунок filtered_out (повертає filtered_out_count). */
-export function useUpdateSearchFilters() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ searchId, local_filters }: { searchId: number; local_filters: LocalFilters }) =>
-      api<SearchPatchResult>(`/api/searches/${searchId}`, {
-        method: 'PATCH',
-        json: { local_filters },
-      }),
-    onSuccess: (_data, { searchId }) => {
-      qc.invalidateQueries({ queryKey: ['searches'] });
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
+    mutationFn: ({ searchId, patch }: { searchId: number; patch: SearchPatch }) =>
+      api<SearchPatchResult>(`/api/searches/${searchId}`, { method: 'PATCH', json: patch }),
+    onSuccess: (_data, { searchId, patch }) => {
+      qc.invalidateQueries({ queryKey: qk.searches() });
+      if (patch.local_filters !== undefined) qc.invalidateQueries({ queryKey: qk.listings(searchId) });
     },
   });
 }

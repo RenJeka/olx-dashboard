@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
+import { LOGS_POLL_MS } from '../constants';
 import type { AppLogsResponse } from '../types';
 
 export interface LogsFilters {
@@ -18,10 +20,10 @@ export function useLogs(filters: LogsFilters, enabled: boolean) {
   const qs = params.toString();
 
   return useQuery({
-    queryKey: ['app-logs', filters.level ?? 'all', filters.scope ?? 'all'],
+    queryKey: qk.appLogs(filters),
     queryFn: () => api<AppLogsResponse>(`/api/logs${qs ? `?${qs}` : ''}`),
     enabled,
-    refetchInterval: enabled ? 5000 : false,
+    refetchInterval: enabled ? LOGS_POLL_MS : false,
   });
 }
 
@@ -32,7 +34,7 @@ export function useClearLogs() {
     mutationKey: ['app-logs-clear'],
     mutationFn: () => api<{ deleted: number }>('/api/logs', { method: 'DELETE' }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['app-logs'] });
+      qc.invalidateQueries({ queryKey: qk.appLogs() });
     },
   });
 }
