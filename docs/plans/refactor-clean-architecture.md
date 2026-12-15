@@ -151,7 +151,8 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
 
 ### Фаза 5. Сканер
 
-- [ ] 5.1 `scanner/planCache.ts`: `planCache`, TTL, `isPlanCached`, `isAnalysisFresh`, очищення.
+- [x] 5.1 `scanner/planCache.ts`: `planCache`, TTL, `isPlanCached`, `isAnalysisFresh`, очищення (+ `cachePlans` — новий
+      токен, `takeCachedPlan` — одноразово забрати план свого пошуку).
 - [ ] 5.2 Прибрати дубль A4: спільний цикл варіантів у `fetchOrchestrator.ts` з параметром «як отримати один
       варіант» (звичайний fetch / за планом). `runDeepScanFromPlan` лише готує план і викликає спільний цикл.
       Тексти warning/notes і прогрес (`stage`, `subDone`) — байт-у-байт як зараз.

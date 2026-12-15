@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { dbGet, dbRun } from '../db/db.js';
 import { estimatePages } from '../scraper/graphql/fetcher.js';
 import { MAX_PAGES } from '../scraper/graphql/constants.js';
@@ -33,52 +32,12 @@ import { finalizeScanResult } from './scanFinalize.js';
 import { ScanPersister } from './scanPersister.js';
 import { logError } from '../logger.js';
 import { runScan } from './runScan.js';
+import { cachePlans, cleanupExpiredPlans, isAnalysisFresh, takeCachedPlan } from './planCache.js';
 
 // ── Двофазний глибокий скан: аналіз → звіт → підтверджений запуск ────────────
 // (docs/plans/old/two-phase-deep-scan.md). Аналітична фаза (analyzeScan) виконує лише probe
 // (root + межі ціни + бісекція) і кешує SplitPlan-и на сервері — runDeepScanFromPlan
-// довершує збір за тим самим планом, не повторюючи жодного probe-запиту.
-
-interface CachedPlan {
-  searchId: number;
-  plans: { query: string; plan: SplitPlan }[];
-  createdAt: number;
-}
-
-/** Скільки хвилин живе закешований план аналізу (дзеркалить SCAN_PLAN_TTL_MIN у web/src/constants.ts). */
-const PLAN_TTL_MIN = 30;
-/** Single-user локальний застосунок — in-memory кеш планів допустимий (без Redis/БД). */
-const PLAN_TTL_MS = PLAN_TTL_MIN * 60 * 1000;
-const planCache = new Map<string, CachedPlan>();
-
-function cleanupExpiredPlans(): void {
-  const now = Date.now();
-  for (const [token, cached] of planCache) {
-    if (now - cached.createdAt > PLAN_TTL_MS) planCache.delete(token);
-  }
-}
-
-/**
- * Чи ще є швидкий (in-memory) план під цим токеном — дозволяє `runDeepScanFromPlan` довершити
- * скан БЕЗ повторного зондування. Кеш втрачається при перезапуску процесу й після одноразового
- * запуску; валідність звіту для UI більше НЕ залежить від нього (див. `isAnalysisFresh`).
- */
-export function isPlanCached(planToken: string): boolean {
-  cleanupExpiredPlans();
-  return planCache.has(planToken);
-}
-
-/**
- * Чи аналіз ще «свіжий» за часом завершення (у межах TTL) — time-based валідність звіту для UI.
- * НЕ прив'язана до in-memory кешу: звіт лишається запускним протягом TTL навіть після
- * перезапуску сервера чи закриття діалогу — `runDeepScanFromPlan` за потреби перезондує
- * (docs/plans/old/two-phase-deep-scan.md).
- */
-export function isAnalysisFresh(finishedAt: string | null | undefined): boolean {
-  if (!finishedAt) return false;
-  const t = Date.parse(finishedAt);
-  return Number.isFinite(t) && Date.now() - t < PLAN_TTL_MS;
-}
+// довершує збір за тим самим планом, не повторюючи жодного probe-запиту. Кеш планів — planCache.ts.
 
 // ── SQL для фіналізації analyze-скану ────────────────────────────────────────
 const FINALIZE_ANALYZE_SQL = `UPDATE scan_runs SET finished_at = ?, found = 0, new_count = 0, warning = ?, scan_plan = ?, error = NULL,
@@ -284,8 +243,7 @@ export async function analyzeScan(searchId: number, options?: { deep?: boolean }
       }
     }
 
-    const planToken = randomUUID();
-    planCache.set(planToken, { searchId, plans, createdAt: Date.now() });
+    const planToken = cachePlans(searchId, plans);
 
     const hasSample = sumSampleSize > 0;
     const estimatedNew = hasSample && sampleTotal > 0
@@ -370,9 +328,8 @@ function estimateRunRequests(plan: SplitPlan): number {
  * зрозуміла помилка «повторіть аналіз».
  */
 export async function runDeepScanFromPlan(searchId: number, planToken: string): Promise<ScanResult> {
-  cleanupExpiredPlans();
-  const cached = planCache.get(planToken);
-  if (!cached || cached.searchId !== searchId) {
+  const cached = takeCachedPlan(planToken, searchId);
+  if (!cached) {
     const lastAnalyze = await dbGet<{ finished_at: string | null }>(
       `SELECT finished_at FROM scan_runs
        WHERE search_id = ? AND kind = 'analyze' AND scan_plan IS NOT NULL
@@ -384,7 +341,6 @@ export async function runDeepScanFromPlan(searchId: number, planToken: string): 
     }
     throw new Error('План застарів або не знайдено — повторіть аналіз');
   }
-  planCache.delete(planToken);
 
   const search = await loadSearch(searchId);
   if (!search) {
