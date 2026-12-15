@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiBlob } from './base';
 import { downloadBlob } from '../utils/download';
+import { chunk } from '../utils/array';
+import { COMMIT_CHUNK } from '../constants';
 import type {
   AnalysisStatus,
   AnalysisEngine,
@@ -213,16 +215,20 @@ export function useImportAnalysis() {
   });
 }
 
-/** Запис результату аналізу у БД (chunked з боку клієнта). */
+/**
+ * Запис результату аналізу у БД порціями по COMMIT_CHUNK (з боку клієнта); `onProgress` — скільки записано.
+ * Кеш таблиці й варіантів фільтрів інвалідується один раз після всіх порцій (і після збою — частину вже записано).
+ */
 export function useCommitAnalysis() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       mode,
       items,
       model,
       source,
       merge,
+      onProgress,
     }: {
       searchId: number;
       mode: AnalysisMode;
@@ -230,13 +236,23 @@ export function useCommitAnalysis() {
       model?: string;
       source: 'api' | 'import';
       merge: 'append' | 'replace';
-    }) =>
-      api<{ updated: number }>('/api/listings/analyze/commit', {
-        method: 'POST',
-        json: { mode, items, model, source, merge },
-      }),
-    onSuccess: (_data, { searchId }) =>
-      qc.invalidateQueries({ queryKey: ['listings', searchId] }),
+      onProgress?: (done: number) => void;
+    }) => {
+      let done = 0;
+      for (const batch of chunk(items, COMMIT_CHUNK)) {
+        await api<{ updated: number }>('/api/listings/analyze/commit', {
+          method: 'POST',
+          json: { mode, items: batch, model, source, merge },
+        });
+        done += batch.length;
+        onProgress?.(done);
+      }
+    },
+    onSettled: (_data, _err, { searchId }) => {
+      qc.invalidateQueries({ queryKey: ['listings', searchId] });
+      // Плюси/мінуси для фільтрів живуть у FilterOptions.
+      qc.invalidateQueries({ queryKey: ['filter-options', searchId] });
+    },
   });
 }
 
