@@ -11,7 +11,8 @@ export function errorMessage(err: unknown): string {
  */
 export function showErrorToast(title: string, err: unknown, id?: string) {
   toaster.create({
-    id,
+    // Явний `id: undefined` перетер би згенерований id тостера (і закриття одного закрило б усі).
+    ...(id !== undefined && { id }),
     type: 'error',
     title,
     description: errorMessage(err),
