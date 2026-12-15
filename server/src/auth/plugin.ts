@@ -103,17 +103,37 @@ async function authPluginImpl(app: FastifyInstance): Promise<void> {
 
   // Глобальний замок: пропускаємо CORS-preflight, /health і /api/auth/*; решта /api/* — лише з сесією.
   app.addHook('onRequest', async (request: FastifyRequest, reply) => {
-    const url = request.raw.url ?? '';
     if (request.method === 'OPTIONS') return;
-    if (url === '/health' || url.startsWith('/api/auth/')) return;
-    if (!url.startsWith('/api/')) return;
+    const path = gatePath(request);
+    if (!requiresSession(path)) return;
     try {
       await request.jwtVerify();
     } catch (err) {
-      request.log.debug({ url, err: (err as Error).message }, 'JWT verify failed — 401');
+      request.log.debug({ path, err: (err as Error).message }, 'JWT verify failed — 401');
       return reply.code(401).send({ error: 'Не авторизовано' });
     }
   });
+}
+
+/**
+ * Шлях, за яким замок вирішує. Береться шаблон маршруту, який знайшов роутер (`/api/searches/:id`), —
+ * роутер декодує `%xx`, тож сирий URL (`/%61pi/...`) інакше обійшов би замок. Маршрут не знайдено (404) —
+ * декодований шлях без query; не декодується — сирий (fail-closed: такий шлях однаково не маршрут).
+ */
+function gatePath(request: FastifyRequest): string {
+  const route = request.routeOptions.url;
+  if (route) return route;
+  const raw = (request.raw.url ?? '').split('?')[0] ?? '';
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/** Чи потрібна сесія для шляху: усе /api/*, крім /api/auth/*. */
+export function requiresSession(path: string): boolean {
+  return path.startsWith('/api/') && !path.startsWith('/api/auth/');
 }
 
 export const authPlugin = fp(authPluginImpl, { name: 'auth-plugin' });
