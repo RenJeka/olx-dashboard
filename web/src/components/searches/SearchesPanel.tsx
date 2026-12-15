@@ -22,6 +22,12 @@ interface Props {
   onNewSearch: () => void;
 }
 
+/** Значення секції акордеона, де показано пошук: архів, його проєкт або «Без проєкту». */
+function accordionGroupOf(search: Search): string {
+  if (search.archived === 1) return 'archive';
+  return search.project_id != null ? `project-${search.project_id}` : 'ungrouped';
+}
+
 /**
  * Вміст бічної панелі: кнопки «Новий пошук»/«Новий проєкт» + акордеон проєктів,
  * групи «Без проєкту» та «Архів» (опц.).
@@ -68,28 +74,19 @@ export function SearchesPanel({
     return map;
   }, [activeSearches]);
 
+  const selectedSearch = useMemo(
+    () =>
+      selectedId == null
+        ? undefined
+        : (activeSearches.find((s) => s.id === selectedId) ?? archivedSearches.find((s) => s.id === selectedId)),
+    [selectedId, activeSearches, archivedSearches],
+  );
+
+  // За замовчуванням (до першої взаємодії) розгортаємо ТІЛЬКИ групу вибраного пошуку.
   const accordionValue = useMemo(() => {
     if (expandedGroups !== null) return expandedGroups;
-    
-    // За замовчуванням (до першої взаємодії) розгортаємо ТІЛЬКИ той проєкт, до якого належить вибраний пошук.
-    if (selectedId != null) {
-      const selectedSearch =
-        activeSearches.find((s) => s.id === selectedId) ||
-        archivedSearches.find((s) => s.id === selectedId);
-
-      if (selectedSearch) {
-        return [
-          selectedSearch.archived === 1
-            ? 'archive'
-            : selectedSearch.project_id != null
-              ? `project-${selectedSearch.project_id}`
-              : 'ungrouped'
-        ];
-      }
-    }
-    
-    return [];
-  }, [expandedGroups, selectedId, activeSearches, archivedSearches]);
+    return selectedSearch ? [accordionGroupOf(selectedSearch)] : [];
+  }, [expandedGroups, selectedSearch]);
 
   // Авто-розгортання групи обраного пошуку — ТІЛЬКИ коли selectedId реально змінився (вибрано
   // інший пошук у згорнутій групі). Без цієї перевірки на «зміну» ефект спрацьовував би й після
@@ -103,22 +100,13 @@ export function SearchesPanel({
     // Поки взаємодії не було (expandedGroups === null), групу обраного й так показує accordionValue.
     if (expandedGroups === null) return;
 
-    const selectedSearch =
-      activeSearches.find((s) => s.id === selectedId) ||
-      archivedSearches.find((s) => s.id === selectedId);
     if (!selectedSearch) return;
 
-    const groupValue =
-      selectedSearch.archived === 1
-        ? 'archive'
-        : selectedSearch.project_id != null
-          ? `project-${selectedSearch.project_id}`
-          : 'ungrouped';
-
+    const groupValue = accordionGroupOf(selectedSearch);
     if (!expandedGroups.includes(groupValue)) {
       setExpandedGroups([...expandedGroups, groupValue]);
     }
-  }, [selectedId, expandedGroups, activeSearches, archivedSearches, setExpandedGroups]);
+  }, [selectedId, selectedSearch, expandedGroups, setExpandedGroups]);
 
   return (
     <>

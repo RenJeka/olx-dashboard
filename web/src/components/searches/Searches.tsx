@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Flex } from '@chakra-ui/react';
 import {
   DrawerBackdrop,
@@ -40,8 +40,9 @@ export function Searches() {
     if (selectedId === id) onSelect(null);
   }
 
-  const activeSearches = searches?.filter((s) => s.archived !== 1) ?? [];
-  const archivedSearches = searches?.filter((s) => s.archived === 1) ?? [];
+  // Стабільні масиви між рендерами — інакше useMemo у SearchesPanel перераховуються щоразу.
+  const activeSearches = useMemo(() => searches?.filter((s) => s.archived !== 1) ?? [], [searches]);
+  const archivedSearches = useMemo(() => searches?.filter((s) => s.archived === 1) ?? [], [searches]);
 
   const panel = (
     <SearchesPanel
