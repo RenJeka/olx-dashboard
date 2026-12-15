@@ -7,7 +7,7 @@ import { hasApiKey } from './config.js';
 import { ask } from './llm.js';
 import { buildChunkListings, type PromptListing } from './prompts.js';
 import { runBatched } from '../utils.js';
-import { normalizeForMatch, stripHtml } from './text.js';
+import { normalizeForMatch, parseParams, stripHtml } from './text.js';
 import {
   FORBID_RESEARCH,
   fallbackBlock,
@@ -154,13 +154,7 @@ export function parseRelevanceResponse(raw: string, validIds: number[]): Relevan
 
 /** params (JSON {key:label}) → значення одним рядком (для пошуку токенів). */
 function paramsText(params: string | null): string {
-  if (!params) return '';
-  try {
-    const obj = JSON.parse(params) as Record<string, string>;
-    return Object.values(obj).filter(Boolean).join(' ');
-  } catch {
-    return '';
-  }
+  return Object.values(parseParams(params) ?? {}).filter(Boolean).join(' ');
 }
 
 /** Текст оголошення для евристики: назва + опис + характеристики, нормалізований. */

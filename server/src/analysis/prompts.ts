@@ -16,7 +16,7 @@ import {
   SAMPLE_SIGNAL_TOKEN_WEIGHT,
   SIGNAL_TOKENS,
 } from './constants.js';
-import { stripHtml } from './text.js';
+import { parseParams, stripHtml } from './text.js';
 import {
   FORBID_CONSOLE,
   fallbackBlock,
@@ -362,13 +362,7 @@ export function buildChunkListings(listings: PromptListing[]): ChunkListing[] {
 
 /** params (JSON {key:label}) → короткий рядок "label1, label2" для промпту. */
 function parseParamsLabel(params: string | null): string {
-  if (!params) return '';
-  try {
-    const obj = JSON.parse(params) as Record<string, string>;
-    return Object.values(obj).filter(Boolean).slice(0, MAX_PARAMS_IN_PROMPT).join(', ');
-  } catch {
-    return '';
-  }
+  return Object.values(parseParams(params) ?? {}).filter(Boolean).slice(0, MAX_PARAMS_IN_PROMPT).join(', ');
 }
 
 /**

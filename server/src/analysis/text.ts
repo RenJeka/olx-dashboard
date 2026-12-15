@@ -34,6 +34,16 @@ export function evidenceConfirmed(evidence: string, description: string): boolea
   return normalizeForMatch(description).includes(needle);
 }
 
+/** `listings.params` (JSON `{key: label}`) → обʼєкт; порожнє, `null` чи битий JSON → `null`. */
+export function parseParams(text: string | null | undefined): Record<string, string> | null {
+  if (!text) return null;
+  try {
+    return (JSON.parse(text) as Record<string, string> | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** TEXT-поле pros/cons (`• item\n• item`, сумісне з ручним едітом) → масив пунктів. */
 export function parseBullets(text: string | null): string[] {
   if (!text) return [];

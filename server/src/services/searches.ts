@@ -3,7 +3,7 @@ import { logWarn } from '../logger.js';
 import { invalidateCorpus } from '../cache/textCorpus.js';
 import { refreshBaseCategory } from '../categories/tree.js';
 import { recomputeFilteredOut } from '../scraper/refilter.js';
-import { parseBullets } from '../analysis/text.js';
+import { parseBullets, parseParams } from '../analysis/text.js';
 import { isAnalysisFresh } from '../scanner/index.js';
 import {
   deleteSearchCascade,
@@ -181,12 +181,8 @@ export async function getParamKeys(searchId: number): Promise<ParamKeyInfo[]> {
 
   const samplesByKey = new Map<string, string[]>();
   for (const row of rows) {
-    let params: Record<string, string>;
-    try {
-      params = JSON.parse(row.params) as Record<string, string>;
-    } catch {
-      continue;
-    }
+    const params = parseParams(row.params);
+    if (!params) continue;
     for (const [key, value] of Object.entries(params)) {
       if (!samplesByKey.has(key)) samplesByKey.set(key, []);
       const samples = samplesByKey.get(key) as string[];

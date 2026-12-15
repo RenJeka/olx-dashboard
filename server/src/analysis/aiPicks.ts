@@ -1,6 +1,7 @@
 import type { PickCandidate, PickItem, PickResult } from '../types.js';
 import { PICK_TOP_N } from './constants.js';
 import { ask } from './llm.js';
+import { parseParams } from './text.js';
 import { hasApiKey } from './config.js';
 import {
   FORBID_CONSOLE,
@@ -23,15 +24,10 @@ function truncate(s: string | null | undefined, max: number): string {
 }
 
 function formatParams(params: string | null): string {
-  try {
-    const obj = JSON.parse(params ?? '{}') as Record<string, unknown>;
-    return Object.entries(obj)
-      .slice(0, MAX_PARAMS)
-      .map(([k, v]) => `${k}: ${String(v)}`)
-      .join('; ');
-  } catch {
-    return '';
-  }
+  return Object.entries(parseParams(params) ?? {})
+    .slice(0, MAX_PARAMS)
+    .map(([k, v]) => `${k}: ${String(v)}`)
+    .join('; ');
 }
 
 /** Серіалізує кандидатів у компактний JSON-вигляд для промпту/ZIP-чанків (без PII продавця). */
