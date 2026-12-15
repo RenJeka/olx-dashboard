@@ -50,3 +50,29 @@ describe('closeInterruptedScanRuns', () => {
     expect(await closeInterruptedScanRuns()).toBe(0);
   });
 });
+
+describe('withScanRun', () => {
+  it('прогрес пишеться в запуск; збій тіла → error і finished_at, прапорець скану знято', async () => {
+    const { withScanRun } = await import('./scanRunLifecycle.js');
+    const { isAnyScanRunning } = await import('./abortControl.js');
+    let during: unknown;
+
+    await expect(
+      withScanRun(searchId, 'normal', async (ctx) => {
+        ctx.onProgress({ done: 2, total: 5, method: 'GraphQL', stage: 'Сторінка 2', subDone: 1, subTotal: 2 });
+        await new Promise((r) => setTimeout(r, 20));
+        during = { running: isAnyScanRunning(), row: (await dbAll('SELECT * FROM scan_runs'))[0] };
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+
+    expect(during).toMatchObject({
+      running: true,
+      row: { kind: 'normal', requests_done: 2, requests_total: 5, fetch_method: 'GraphQL', stage: 'Сторінка 2', sub_done: 1, sub_total: 2 },
+    });
+    const [row] = await dbAll<RunRow & { sub_done: number | null }>('SELECT * FROM scan_runs');
+    expect(row).toMatchObject({ error: 'boom', stage: null, sub_done: null });
+    expect(row?.finished_at).not.toBeNull();
+    expect(isAnyScanRunning()).toBe(false);
+  });
+});

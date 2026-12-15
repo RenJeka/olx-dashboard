@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BATCH_CHUNK, db } from '../db/db.js';
 import { applyScanStatuses } from './statusEngine.js';
 import { createSearch, getListing, gqlListing, insertListing, resetDb } from '../test/db.js';
 
@@ -102,5 +103,38 @@ describe('applyScanStatuses — ручні статуси', () => {
     const note = (await getListing(2))?.note ?? '';
     expect(note.startsWith('моя нотатка\n')).toBe(true);
     expect(note.match(/coverage miss_count/g)).toHaveLength(1);
+  });
+});
+
+describe('applyScanStatuses — атомарний запис', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('усі UPDATE-и (miss_count + 1) — одним db.batch, навіть понад BATCH_CHUNK', async () => {
+    const total = BATCH_CHUNK + 1;
+    await db.batch(
+      Array.from({ length: total }, (_, i) => ({
+        sql: 'INSERT INTO listings (olx_id, search_id, title, last_refresh_at) VALUES (?, ?, ?, ?)',
+        args: [i + 2, searchId, `item ${i + 2}`, IN_WINDOW],
+      })),
+      'write',
+    );
+    const batch = vi.spyOn(db, 'batch');
+
+    expect(await scanSeeingOnly1()).toEqual({ disabled_count: 0 });
+
+    expect(batch.mock.calls.map(([stmts, mode]) => [stmts.length, mode])).toEqual([[total, 'write']]);
+    expect(await getListing(2)).toMatchObject({ miss_count: 1 });
+  });
+
+  it('збій запису → жоден miss_count не змінено (повтор не подвоює промах)', async () => {
+    await insertListing(searchId, 2, { last_refresh_at: IN_WINDOW });
+    await insertListing(searchId, 3, { last_refresh_at: IN_WINDOW });
+    vi.spyOn(db, 'batch').mockRejectedValueOnce(new Error('fetch failed'));
+
+    await expect(scanSeeingOnly1()).rejects.toThrow('fetch failed');
+    expect(await getListing(2)).toMatchObject({ miss_count: 0 });
+
+    await scanSeeingOnly1();
+    expect(await getListing(3)).toMatchObject({ miss_count: 1 });
   });
 });

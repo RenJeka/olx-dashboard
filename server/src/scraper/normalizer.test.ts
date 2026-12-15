@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { db } from '../db/db.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BATCH_CHUNK, db } from '../db/db.js';
 import { parsePrice, upsertListings } from './normalizer.js';
 import { allListings, createSearch, getListing, gqlListing, insertListing, resetDb } from '../test/db.js';
 
@@ -104,5 +104,41 @@ describe('upsertListings', () => {
     await upsertListings(searchId, [gqlListing(1, { price: 9000 })]);
     const { rows } = await db.execute('SELECT count(*) AS n FROM price_history');
     expect(Number(rows[0]?.n)).toBe(0); // ⏳ змінити на 1, коли реалізуємо Етап 3
+  });
+});
+
+describe('upsertListings — запис незмінних рядків і batch-і', () => {
+  let searchId: number;
+  beforeEach(async () => {
+    await resetDb();
+    searchId = await createSearch();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('незмінний GraphQL-рядок → лише touch (last_seen_at, miss_count), без повного upsert', async () => {
+    await upsertListings(searchId, [gqlListing(1)]);
+    await db.execute(
+      "UPDATE listings SET last_seen_at = datetime('now', '-3 days'), miss_count = 2, note = 'моя' WHERE olx_id = 1",
+    );
+    const batch = vi.spyOn(db, 'batch');
+
+    const res = await upsertListings(searchId, [gqlListing(1)]);
+
+    expect(res).toEqual({ found: 1, new_count: 0 });
+    const sqls = batch.mock.calls.flatMap(([stmts]) => stmts.map((s) => (typeof s === 'string' ? s : Array.isArray(s) ? s[0] : s.sql)));
+    expect(sqls).toHaveLength(1);
+    expect(sqls[0]).toMatch(/^UPDATE listings SET last_seen_at/);
+    const { rows } = await db.execute("SELECT miss_count, note, last_seen_at > datetime('now', '-1 day') AS fresh FROM listings");
+    expect(rows[0]).toMatchObject({ miss_count: 0, note: 'моя', fresh: 1 });
+  });
+
+  it('великий набір пишеться batch-ами по ≤BATCH_CHUNK', async () => {
+    const batch = vi.spyOn(db, 'batch');
+    const raw = Array.from({ length: BATCH_CHUNK + 1 }, (_, i) => gqlListing(i + 1));
+
+    const res = await upsertListings(searchId, raw);
+
+    expect(res).toEqual({ found: BATCH_CHUNK + 1, new_count: BATCH_CHUNK + 1 });
+    expect(batch.mock.calls.map(([stmts]) => stmts.length)).toEqual([BATCH_CHUNK, 1]);
   });
 });
