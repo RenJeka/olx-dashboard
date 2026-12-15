@@ -28,7 +28,7 @@ P-011: чи дасть користь безкоштовний Redis Cloud як 
 
 1. **Корпус тексту пошуку в Redis + пошук у JS** (обрано). Пошук в описі зараз щоразу читає з Turso всі описи
    пошуку й щоразу чистить HTML (S17, iphone: Turso 7,3–8,1 с + обробка 1,6–2,3 с на запит). Назву й опис пише
-   **лише** `upsertListings` (`server/src/scraper/normalizer.ts`) і видалення пошуку — тож скидати кеш треба в
+   **лише** `upsertListings` (`server/src/scanner/listingWrites.ts`) і видалення пошуку — тож скидати кеш треба в
    одному місці, а ручні правки (статус, нотатка, плюси/мінуси) його не чіпають.
    Але тягнути корпус із Redis на кожен запит — дорого по трафіку: mac mini 2,9 МБ × запит → 5 ГБ вистачить на
    ~1 700 запитів/міс. Тому **два рівні**:
@@ -76,7 +76,7 @@ OOM — і ми бачимо момент і розмір. Кожна опера
 | `cache/textCorpus.test.ts` (новий) | Vitest: промах → побудова, влучання L1, зміна версії → перебудова, Redis недоступний → Turso |
 | `server/src/services/listings.ts` | `searchListingIds` — бере корпус (готовий текст) замість порційного читання й `stripHtml` |
 | `server/src/db/repos/listings.ts` | читання для побудови корпусу (`id, title, description` пошуку; наявний `listTextChunk`) |
-| `server/src/scraper/normalizer.ts` | після `upsertListings` — `invalidateCorpus(searchId, 'upsert')`, лише якщо є нові/змінені рядки (самі touch кеш не скидають); також після часткового запису |
+| `server/src/scanner/listingWrites.ts` | після `upsertListings` — `invalidateCorpus(searchId, 'upsert')`, лише якщо є нові/змінені рядки (самі touch кеш не скидають); також після часткового запису |
 | `server/src/services/searches.ts` | після видалення пошуку — `invalidateCorpus(searchId, 'delete')` |
 | `AGENTS.md` → «Стек», `docs/architecture.md`, `docs/structure.md`, `docs/deploy-render-turso.md` (env `REDIS_URL`) | документація |
 
