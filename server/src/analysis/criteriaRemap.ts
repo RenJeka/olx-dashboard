@@ -33,8 +33,6 @@ import {
   type RemapOp,
 } from './remap.js';
 
-export const CATEGORY_NOT_FOUND = 'Категорію не знайдено';
-
 /** Тіло remap: один `from → to` або `merges` (автогрупування). */
 export interface RemapBody {
   mode?: string;
@@ -114,7 +112,7 @@ export async function remapCategoryCriteria(
   const { mode, ops } = parseBody(body);
 
   const chain = await loadCategoryChain(id);
-  if (chain.length === 0) throw new NotFoundError(CATEGORY_NOT_FOUND);
+  if (chain.length === 0) throw new NotFoundError(ANALYSIS_ERRORS.CATEGORY_NOT_FOUND);
   const { own, inherited } = await loadOwnAndInherited(chain, id);
 
   // `from` — лише власні пункти (назва чи синонім); пункт предка змінюється в самому предку.

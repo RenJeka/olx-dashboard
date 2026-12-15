@@ -1,5 +1,5 @@
 import type { PickCandidate, PickItem, PickResult } from '../types.js';
-import { PICK_TOP_N } from './constants.js';
+import { PICK_MAX_DESC_CHARS, PICK_MAX_PARAMS, PICK_MAX_PROS_CHARS, PICK_TOP_N } from './constants.js';
 import { ask } from './llm.js';
 import { parseParams } from './text.js';
 import { hasApiKey } from './config.js';
@@ -14,10 +14,6 @@ import {
   resultLine,
 } from './manualZip.js';
 
-const MAX_PARAMS = 8;
-const MAX_DESC_CHARS = 1200;
-const MAX_PROS_CHARS = 400;
-
 function truncate(s: string | null | undefined, max: number): string {
   if (!s) return '';
   return s.length > max ? s.slice(0, max) + '…' : s;
@@ -25,7 +21,7 @@ function truncate(s: string | null | undefined, max: number): string {
 
 function formatParams(params: string | null): string {
   return Object.entries(parseParams(params) ?? {})
-    .slice(0, MAX_PARAMS)
+    .slice(0, PICK_MAX_PARAMS)
     .map(([k, v]) => `${k}: ${String(v)}`)
     .join('; ');
 }
@@ -38,8 +34,8 @@ export function toPickItems(candidates: PickCandidate[]): unknown[] {
     price: c.price ?? null,
     city: c.city ?? '',
     params: formatParams(c.params),
-    description: truncate(c.description, MAX_DESC_CHARS),
-    pros: truncate(c.pros, MAX_PROS_CHARS),
+    description: truncate(c.description, PICK_MAX_DESC_CHARS),
+    pros: truncate(c.pros, PICK_MAX_PROS_CHARS),
   }));
 }
 

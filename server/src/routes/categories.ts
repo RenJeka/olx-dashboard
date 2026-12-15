@@ -1,9 +1,9 @@
 // API дерева категорій OLX і базових наборів (docs/plans/old/base-criteria.md).
 import type { FastifyInstance } from 'fastify';
 import { applyCriteriaBody, loadCategoryChain, loadOwnAndInherited } from '../analysis/baseCriteria.js';
-import { BASE_CRITERIA_DRAFT, OPPOSITE_MODE } from '../analysis/constants.js';
+import { ANALYSIS_ERRORS, BASE_CRITERIA_DRAFT, OPPOSITE_MODE } from '../analysis/constants.js';
 import { parseCriteriaConfig, phraseKey, phraseKeys, serializeCriteriaConfig } from '../analysis/criteria.js';
-import { CATEGORY_NOT_FOUND, remapCategoryCriteria } from '../analysis/criteriaRemap.js';
+import { remapCategoryCriteria } from '../analysis/criteriaRemap.js';
 import { requireApiKey, requireMode } from '../analysis/guards.js';
 import { ask } from '../analysis/llm.js';
 import { excludeOppositeCriteria, parseCriteriaResponse } from '../analysis/parse.js';
@@ -25,6 +25,7 @@ import type { CategoryNode, CriterionGroup } from '../types.js';
 /** Тексти відмов збору дерева (тести маршруту порівнюють відповідь із ними). */
 export const ALREADY_RUNNING = 'Збір дерева категорій уже йде';
 export const SCAN_RUNNING = 'Іде скан — зберіть дерево після нього';
+export const COLLECT_FAILED = 'Не вдалося зібрати дерево категорій';
 
 /** Прапорець «збір іде» — in-memory (single-user, один процес). */
 let collecting = false;
@@ -57,7 +58,7 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/categories/:id/criteria', async (req) => {
     const id = Number(req.params.id);
     const chain = await loadCategoryChain(id);
-    if (chain.length === 0) throw new NotFoundError(CATEGORY_NOT_FOUND);
+    if (chain.length === 0) throw new NotFoundError(ANALYSIS_ERRORS.CATEGORY_NOT_FOUND);
     const { own, inherited } = await loadOwnAndInherited(chain, id);
     return { own, inherited };
   });
@@ -66,7 +67,7 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
   // Успадковані пункти (з `base`) не пишуться. Оголошень не чіпає.
   app.put<{ Params: { id: string }; Body: unknown }>('/api/categories/:id/criteria', async (req) => {
     const id = Number(req.params.id);
-    if (!(await categoryExists(id))) throw new NotFoundError(CATEGORY_NOT_FOUND);
+    if (!(await categoryExists(id))) throw new NotFoundError(ANALYSIS_ERRORS.CATEGORY_NOT_FOUND);
 
     const { own } = applyCriteriaBody(req.body, parseCriteriaConfig(await getBaseCriteriaText(id)));
     await upsertBaseCriteria(id, serializeCriteriaConfig(own));
@@ -82,7 +83,7 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
   }>('/api/categories/:id/criteria/generate', async (req, reply) => {
     const id = Number(req.params.id);
     const chain = await loadCategoryChain(id);
-    if (chain.length === 0) throw new NotFoundError(CATEGORY_NOT_FOUND);
+    if (chain.length === 0) throw new NotFoundError(ANALYSIS_ERRORS.CATEGORY_NOT_FOUND);
     const mode = requireMode(req.body?.mode);
     requireApiKey();
 
@@ -129,7 +130,7 @@ export async function categoriesRoutes(app: FastifyInstance): Promise<void> {
       return await collectCategories(SEED_WORDS);
     } catch (err) {
       logError('scanner', 'category-collect', err);
-      return reply.code(500).send({ error: 'Не вдалося зібрати дерево категорій' });
+      return reply.code(500).send({ error: COLLECT_FAILED });
     } finally {
       collecting = false;
     }

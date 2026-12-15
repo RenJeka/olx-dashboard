@@ -71,6 +71,12 @@ export const PICK_TOP_N = 30;
 export const MANUAL_PICKS_ZIP_CHUNK_SIZE = 50;
 /** AI Вибір (ручний ZIP): скільки номінантів максимум LLM лишає з одного чанку (етап 1 map-reduce). */
 export const PICKS_NOMINEES_PER_CHUNK = 10;
+/** AI Вибір: скільки характеристик (params) кандидата йде в промпт. */
+export const PICK_MAX_PARAMS = 8;
+/** AI Вибір: обрізка опису кандидата в промпті (символів, далі «…»). */
+export const PICK_MAX_DESC_CHARS = 1200;
+/** AI Вибір: обрізка плюсів кандидата в промпті (символів, далі «…»). */
+export const PICK_MAX_PROS_CHARS = 400;
 
 // ── Семпл / промпт ────────────────────────────────────────────────────────────
 /** Обрізання опису у промпті генерації критеріїв. */
@@ -98,6 +104,7 @@ export const MANUAL_MODEL = 'manual';
 /** Відступ JSON-експорту превʼю. */
 export const JSON_EXPORT_INDENT = 2;
 export const MIME_JSON = 'application/json';
+export const MIME_ZIP = 'application/zip';
 export const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /** Ширини колонок Excel-експорту превʼю. */
 export const PREVIEW_XLSX_WIDTHS = { title: 40, description: 60, criteria: 40 } as const;
@@ -165,4 +172,6 @@ export const ANALYSIS_ERRORS = {
   BASE_ITEM_INHERITED: 'Пункт успадковано від батьківської категорії — змінюйте його там',
   /** Remap набору категорії: формулювання немає серед власних пунктів набору. */
   BASE_ITEM_UNKNOWN: 'Пункту немає у власному наборі категорії',
+  /** Набір категорії: категорії немає в дереві `olx_categories`. */
+  CATEGORY_NOT_FOUND: 'Категорію не знайдено',
 } as const;

@@ -23,6 +23,7 @@ import { getLastScanSummary, getLastAnalysisRun, getLastScanStatus } from '../db
 import { listFilterSourceRows, listListingParams } from '../db/repos/listings.js';
 import type { CategoryOption, FilterOptions, LastScanResponse, ParamKeyInfo, ScanPlan } from '../types.js';
 import { SERVICE_ERRORS } from './constants.js';
+import { PARAM_KEY_SAMPLES } from '../constants.js';
 
 const { SEARCH_NOT_FOUND } = SERVICE_ERRORS;
 
@@ -142,7 +143,7 @@ export async function moveSearch(id: number, direction: unknown): Promise<Search
 /** Статус останнього скану — для поллінгу прогресу глибокого скану. */
 export async function getScanStatus(searchId: number): Promise<Record<string, unknown>> {
   const row = await getLastScanStatus(searchId);
-  if (!row) throw new NotFoundError('Сканів ще не було');
+  if (!row) throw new NotFoundError(SERVICE_ERRORS.NO_SCANS_YET);
   return row;
 }
 
@@ -186,7 +187,7 @@ export async function getParamKeys(searchId: number): Promise<ParamKeyInfo[]> {
     for (const [key, value] of Object.entries(params)) {
       if (!samplesByKey.has(key)) samplesByKey.set(key, []);
       const samples = samplesByKey.get(key) as string[];
-      if (samples.length < 3 && !samples.includes(value)) samples.push(value);
+      if (samples.length < PARAM_KEY_SAMPLES && !samples.includes(value)) samples.push(value);
     }
   }
 

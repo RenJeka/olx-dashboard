@@ -1,9 +1,8 @@
 // Спільна HTTP-механіка маршрутів: розбір типових полів тіла й відповідь ZIP-архівом.
 import { ZipArchive } from 'archiver';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { MIME_ZIP } from '../analysis/constants.js';
 import { numbersFrom } from '../utils.js';
-
-const MIME_ZIP = 'application/zip';
 
 /** Список числових id з тіла запиту; не масив → порожній, нечислові елементи відкидаються. */
 export function parseIds(raw: unknown): number[] {
