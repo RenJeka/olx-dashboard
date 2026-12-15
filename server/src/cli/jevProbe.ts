@@ -4,7 +4,8 @@
 //   npm run jev:probe -- --search <id> [--top 5 | --ids 12,34] [--mode cons|pros] [--no-aliases] [--threshold 0.7] [--out <file>]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { arg, dataDir, hasFlag, requireApiKeyOrExit } from '../cliArgs.js';
+import { arg, dataDir, hasFlag, requireOrExit } from '../cliArgs.js';
+import { hasApiKey } from '../analysis/config.js';
 import { JEV_DECISIONS_URL, MATCHING_DESC_SLICE, isMode } from '../analysis/constants.js';
 import { criterionKey, listingState } from '../analysis/jev.js';
 import { resolveCriteriaThreshold, runJevMatching } from '../analysis/jevEngine.js';
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
     console.error('Використання: npm run jev:probe -- --search <id> [--top N | --ids a,b] [--mode cons|pros] [--no-aliases] [--threshold 0.7] [--out <file>]');
     process.exit(1);
   }
-  requireApiKeyOrExit('Немає OPENROUTER_API_KEY у server/.env — Jev недоступний.');
+  requireOrExit(hasApiKey(), 'Немає OPENROUTER_API_KEY у server/.env — Jev недоступний.');
   const search = await dbGet<SearchCriteriaRow & { query: string }>(
     'SELECT query, analysis_criteria, base_category_id, base_disabled FROM searches WHERE id = ?',
     [searchId],

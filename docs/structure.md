@@ -72,7 +72,7 @@ olx-dashboard/
 │       ├── errors.ts         # HttpError + BadRequest/NotFound/Conflict/GoneError — сервіси кидають, routes/errorHandler.ts відповідає {error} з кодом; errorMessage(err) — текст кинутого значення
 │       ├── bullets.ts        # формат TEXT-полів pros/cons: BULLET_PREFIX, parseBullets/formatBullets/appendBullets (спільний для scraper/analysis/services/routes)
 │       ├── utils.ts          # спільні чисті утиліти: chunk (порції), runBatched (порції по черзі, помилка порції → errors), numbersFrom (числа з довільного масиву)
-│       ├── cliArgs.ts        # спільне для cli/: arg/hasFlag (argv), dataDir (server/data), requireApiKeyOrExit; поза cli/, бо cli/ ніхто не імпортує
+│       ├── cliArgs.ts        # спільне для cli/: arg/hasFlag (argv), dataDir (server/data), requireOrExit; без імпорту конфігу; поза cli/, бо cli/ ніхто не імпортує
 │       ├── services/         # use-cases для роутів: searches, projects, listings, logs, refilter (recomputeFilteredOut — перерахунок filtered_out через repos), relevance (ціль, обсяг і злиття імпорту семантичного фільтра; валідація → HttpError, без Fastify); constants.ts — SERVICE_ERRORS (тексти помилок)
 │       ├── cache/            # кеш пошуку в описі (docs/plans/redis-description-search-cache.md)
 │       │   ├── redis.ts      # клієнт Redis за REDIS_URL (best-effort, таймаут, префікс ключів, INFO/трафік); setCacheStoreForTests

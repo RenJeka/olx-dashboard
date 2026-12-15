@@ -1,9 +1,8 @@
-// Спільне для CLI-скриптів (cli/): аргументи командного рядка, тека даних server/data, перевірка ключа OpenRouter.
-// Лежить поза cli/: шари не імпортують cli/ (scripts/check-layers.mjs). copyProd.ts цей модуль свідомо не
-// імпортує: analysis/config.js на імпорті читає server/.env.
+// Спільне для CLI-скриптів (cli/): аргументи командного рядка, тека даних server/data, вихід за невиконаної умови.
+// Лежить поза cli/: шари не імпортують cli/ (scripts/check-layers.mjs). Модуль без побічних ефектів на імпорті
+// (не тягне analysis/config.js, який читає server/.env), тож його можуть імпортувати будь-які CLI.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hasApiKey } from './analysis/config.js';
 
 const argv = () => process.argv.slice(2);
 
@@ -24,9 +23,12 @@ export function dataDir(...parts: string[]): string {
   return join(dirname(fileURLToPath(import.meta.url)), '..', 'data', ...parts);
 }
 
-/** Без OPENROUTER_API_KEY — `message` у stderr і вихід з кодом 1. */
-export function requireApiKeyOrExit(message: string): void {
-  if (hasApiKey()) return;
+/**
+ * Умова не виконана (напр. немає OPENROUTER_API_KEY) — `message` у stderr і вихід з кодом 1.
+ * Умову обчислює викликач: цей модуль не імпортує конфіг, тож `scan`/`olx:audit` не читають `server/.env` через нього.
+ */
+export function requireOrExit(ok: boolean, message: string): void {
+  if (ok) return;
   console.error(message);
   process.exit(1);
 }

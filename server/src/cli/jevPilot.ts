@@ -6,7 +6,8 @@
 //                        [--max-aliases N] [--out <dir>]   # синонімів у питанні Jev; тека звіту
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { arg, dataDir, requireApiKeyOrExit } from '../cliArgs.js';
+import { arg, dataDir, requireOrExit } from '../cliArgs.js';
+import { hasApiKey } from '../analysis/config.js';
 import {
   AUTO_CHUNK_SIZE,
   DEFAULT_MODEL,
@@ -221,7 +222,7 @@ async function main(): Promise<void> {
     await exportSample(Number(exportId), Number(arg('limit') ?? 200), arg('sample') ?? join(PILOT_DIR, 'sample.json'));
     return;
   }
-  requireApiKeyOrExit('Немає OPENROUTER_API_KEY у server/.env — пілот не може викликати Jev/LLM.');
+  requireOrExit(hasApiKey(), 'Немає OPENROUTER_API_KEY у server/.env — пілот не може викликати Jev/LLM.');
   const samplePath = arg('sample') ?? join(PILOT_DIR, 'sample.json');
   const outDir = arg('out') ?? PILOT_DIR;
   const limit = Number(arg('limit') ?? Infinity);
