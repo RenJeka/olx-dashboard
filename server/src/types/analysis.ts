@@ -9,9 +9,6 @@ export interface RelevanceItem {
   reason: string;
 }
 
-/** Рушій авто-режиму кроків 1–2: LLM (OpenRouter chat) або Jev (decision-модель, docs/jev.md). */
-export type AnalysisEngine = 'llm' | 'jev';
-
 /** Облік прогону рушія (поки — лише для Jev, у якого `usage.cost` на кожен запит). */
 export interface AiUsage {
   requests: number;
@@ -89,12 +86,6 @@ export interface GroupSuggestion {
   members: string[];
 }
 
-/** Одне об'єднання в `POST /criteria/remap` (`merges`): формулювання `from` → категорія `to`. */
-export interface CriteriaMerge {
-  from: string[];
-  to: string;
-}
-
 /** Один знайдений збіг критерію в оголошенні (повертає LLM + прапорець верифікації). */
 export interface MatchedItem {
   /** Нормалізований критерій з обраного списку. */
@@ -128,8 +119,3 @@ export interface CommitItem {
   criteria: string[];
 }
 
-/** Частина пакета для ручного режиму (один файл/чат). */
-export interface PackagePart {
-  name: string;
-  content: string;
-}

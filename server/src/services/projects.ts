@@ -3,7 +3,6 @@ import {
   deleteProjectUnlinkSearches,
   getProject,
   insertProject,
-  listProjects,
   projectExists,
   PROJECT_ORDER,
   renameProject,
@@ -13,9 +12,6 @@ import type { Project } from '../types.js';
 import { SERVICE_ERRORS } from './constants.js';
 
 const { PROJECT_NOT_FOUND } = SERVICE_ERRORS;
-
-/** Усі проєкти за ручним порядком. */
-export const listAllProjects = listProjects;
 
 async function assertProjectExists(id: number): Promise<void> {
   if (!(await projectExists(id))) throw new NotFoundError(PROJECT_NOT_FOUND);

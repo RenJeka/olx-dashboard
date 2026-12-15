@@ -23,12 +23,12 @@ export interface RemapStep {
 }
 
 /** Непорожні рядки з тіла запиту (формулювання критеріїв). */
-export function phraseList(value: unknown): string[] {
+function phraseList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.trim() !== '') : [];
 }
 
 /** Рядок із тіла запиту або null, якщо порожній чи не рядок. */
-export function nonEmpty(value: unknown): string | null {
+function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 

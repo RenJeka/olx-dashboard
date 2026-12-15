@@ -79,27 +79,6 @@ export function ancestorIds(rows: CategoryNode[], id: number): number[] {
   return chain;
 }
 
-/** `id` і всі його нащадки (обхід у ширину). */
-export function descendantIds(rows: CategoryNode[], id: number): number[] {
-  const children = new Map<number, number[]>();
-  for (const r of rows) {
-    if (r.parentId === null) continue;
-    const list = children.get(r.parentId);
-    if (list) list.push(r.id);
-    else children.set(r.parentId, [r.id]);
-  }
-  const result = [id];
-  const seen = new Set<number>([id]);
-  for (let i = 0; i < result.length; i++) {
-    for (const child of children.get(result[i]!) ?? []) {
-      if (seen.has(child)) continue;
-      seen.add(child);
-      result.push(child);
-    }
-  }
-  return result;
-}
-
 /**
  * Перераховує `searches.base_category_id` за оголошеннями пошуку. Один GROUP BY-читання;
  * запис — лише коли значення змінилось (Turso-економія). `local_filters.categories` — білий список

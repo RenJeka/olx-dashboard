@@ -4,7 +4,6 @@
  * Вимкнені пошуком базові пункти — `searches.base_disabled` (парс/серіалізація — лише тут).
  */
 import { ancestorIds } from '../categories/tree.js';
-import { getSearchCriteriaRow } from '../db/repos/analysis.js';
 import { listBaseCriteria, listCategoryChainRows } from '../db/repos/categories.js';
 import type { AnalysisMode, CategoryNode, CriteriaConfig, CriterionBase, CriterionGroup } from '../types.js';
 import { cleanCriterion, normalizeGroups, parseCriteriaConfig, phraseKey, phraseKeys, phrasesOf } from './criteria.js';
@@ -224,7 +223,7 @@ export async function loadCategoryChain(id: number): Promise<CategoryNode[]> {
 }
 
 /** Набори `base_criteria` для вузлів ланцюжка — одним `SELECT … WHERE category_id IN (…)`, порядок ланцюжка. */
-export async function loadBaseSets(chain: CategoryNode[]): Promise<BaseSet[]> {
+async function loadBaseSets(chain: CategoryNode[]): Promise<BaseSet[]> {
   if (chain.length === 0) return [];
   const rows = await listBaseCriteria(chain.map((n) => n.id));
   const byId = new Map(rows.map((r) => [r.category_id, r.criteria]));
@@ -270,13 +269,6 @@ export async function resolveEffectiveCriteria(search: SearchCriteriaRow): Promi
   const { bases, category } = await loadSearchBases(search.base_category_id);
   if (!category) return { config: own, category: null };
   return { config: mergeBaseCriteria(own, bases, parseBaseDisabled(search.base_disabled)), category };
-}
-
-/** Ефективні критерії пошуку за id (пошуку немає → порожньо, `category: null`). */
-export async function getEffectiveCriteria(searchId: number): Promise<EffectiveCriteria> {
-  const search: SearchCriteriaRow | undefined = await getSearchCriteriaRow(searchId);
-  if (!search) return { config: { cons: [], pros: [] }, category: null };
-  return resolveEffectiveCriteria(search);
 }
 
 /** Формулювання (phraseKey) базових пунктів ефективного списку режиму — назви й синоніми. */

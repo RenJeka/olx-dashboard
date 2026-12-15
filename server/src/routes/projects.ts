@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { createProject, deleteProject, listAllProjects, moveProject, updateProject } from '../services/projects.js';
+import { listProjects } from '../db/repos/projects.js';
+import { createProject, deleteProject, moveProject, updateProject } from '../services/projects.js';
 
 interface ProjectBody {
   name?: string;
@@ -7,7 +8,7 @@ interface ProjectBody {
 
 // Помилки сервісу (404/400) відповідає глобальний обробник (routes/errorHandler.ts).
 export async function projectsRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/projects', () => listAllProjects());
+  app.get('/api/projects', () => listProjects());
 
   app.post<{ Body: ProjectBody }>('/api/projects', async (req, reply) => {
     return reply.code(201).send(await createProject(req.body?.name));
