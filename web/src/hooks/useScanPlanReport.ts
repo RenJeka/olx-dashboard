@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../api';
+import { ApiError, useAnalyzeScan, useLastAnalysis, useRunScanPlan } from '../api';
 import { toaster } from '../components/ui/toaster';
 import { SCAN_PLAN_TTL_MIN } from '../constants';
 import { describeScanResult, isUserAbort } from '../utils/scanRun';
@@ -93,7 +93,8 @@ export function useScanPlanReport(searchId: number, dialogOpen: boolean, setScan
             return;
           }
           const message = err instanceof Error ? err.message : String(err);
-          const isStale = message.includes('застарів');
+          // Сервер відповідає 410 Gone, коли план застарів або вже використаний.
+          const isStale = err instanceof ApiError && err.status === 410;
           toaster.create({
             type: 'error',
             title: isStale ? 'План застарів' : 'Помилка скану',
