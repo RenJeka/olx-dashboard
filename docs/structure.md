@@ -70,9 +70,10 @@ olx-dashboard/
 │       ├── index.ts          # Fastify bootstrap, assertAuthConfigured(), CORS (WEB_ORIGIN + credentials), authPlugin+authRoutes ДО доменних, /health, await initDb(), listen :3001 host 0.0.0.0
 │       ├── constants.ts      # налаштовувані числа сервера поза AI і збором з OLX: ліміти відповідей, порції, таймаути Redis, зберігання журналу
 │       ├── errors.ts         # HttpError + BadRequest/NotFound/Conflict/GoneError — сервіси кидають, routes/errorHandler.ts відповідає {error} з кодом; errorMessage(err) — текст кинутого значення
+│       ├── bullets.ts        # формат TEXT-полів pros/cons: BULLET_PREFIX, parseBullets/formatBullets/appendBullets (спільний для scraper/analysis/services/routes)
 │       ├── utils.ts          # спільні чисті утиліти: chunk (порції), runBatched (порції по черзі, помилка порції → errors), numbersFrom (числа з довільного масиву)
 │       ├── cliArgs.ts        # спільне для cli/: arg/hasFlag (argv), dataDir (server/data), requireApiKeyOrExit; поза cli/, бо cli/ ніхто не імпортує
-│       ├── services/         # use-cases для роутів: searches, projects, listings, logs, relevance (ціль, обсяг і злиття імпорту семантичного фільтра; валідація → HttpError, без Fastify); constants.ts — SERVICE_ERRORS (тексти помилок)
+│       ├── services/         # use-cases для роутів: searches, projects, listings, logs, refilter (recomputeFilteredOut — перерахунок filtered_out через repos), relevance (ціль, обсяг і злиття імпорту семантичного фільтра; валідація → HttpError, без Fastify); constants.ts — SERVICE_ERRORS (тексти помилок)
 │       ├── cache/            # кеш пошуку в описі (docs/plans/redis-description-search-cache.md)
 │       │   ├── redis.ts      # клієнт Redis за REDIS_URL (best-effort, таймаут, префікс ключів, INFO/трафік); setCacheStoreForTests
 │       │   └── textCorpus.ts # корпус пошуку: пам'ять процесу → Redis (gzip) → Turso; invalidateCorpus у upsertListings/видаленні пошуку
@@ -93,14 +94,16 @@ olx-dashboard/
 │       ├── scanner/           # модулі сканування (розбитий scanner.ts)
 │       │   ├── index.ts      # barrel: реекспорт runScan/analyzeScan/runDeepScanFromPlan/runVerify/requestStopScan/isPlanCached/isAnalysisFresh/countVerifyCandidates
 │       │   ├── abortControl.ts # abort-прапорці (Map<searchId, boolean>), requestStopScan
-│       │   ├── searchLoader.ts # loadSearch (SQLite → SearchConfig), dedupeQueries
-│       │   ├── fetchOrchestrator.ts # fetchWithFallback (GraphQL→HTML; HTML вимкнено — HTML_FALLBACK_ENABLED), fetchAllQueries (синоніми + злиття по olxId)
+│       │   ├── searchLoader.ts # loadSearch (рядок пошуку → SearchConfig), requireScanSearch (404), dedupeQueries
+│       │   ├── fetchOrchestrator.ts # fetchWithFallback (GraphQL→HTML; HTML вимкнено — HTML_FALLBACK_ENABLED), fetchAllQueries (синоніми + злиття по olxId); спільні цеглини циклу по варіантах: MergedVariants, variantStage, pauseBetweenVariants, multiQueryNote/UNION_COVERAGE_NOTE
 │       │   ├── scanRunLifecycle.ts  # withScanRun — спільний lifecycle scan_runs (insert/progress/error/abort/keep-alive) + closeInterruptedScanRuns
 │       │   ├── keepAlive.ts         # самопінг публічного /health під час скану (free-тариф Render не засинає)
 │       │   ├── scanPersister.ts    # ScanPersister — інкрементальне збереження по ходу скану (flushSafe/flush, дедуп olx_id)
+│       │   ├── listingWrites.ts    # upsertListings (рішення normalizer → repos/listings, інвалідація корпусу), applyScanStatuses (рішення statusEngine → один db.batch)
 │       │   ├── scanFinalize.ts     # finalizeScanResult (upsert→statuses→facet→update), refreshCategoryFacet
 │       │   ├── runScan.ts    # runScan (normal/deep): fetchAllQueries → finalizeScanResult
-│       │   ├── analyzeScan.ts # analyzeScan (probe-фаза), runDeepScanFromPlan (запуск за планом), кеш планів (TTL)
+│       │   ├── planCache.ts  # in-memory кеш планів deep-скану (TTL 30 хв): cachePlans/takeCachedPlan/isPlanCached/isAnalysisFresh
+│       │   ├── analyzeScan.ts # analyzeScan (probe-фаза), runDeepScanFromPlan (запуск за планом; застарілий план → GoneError 410)
 │       │   └── verifyScan.ts # runVerify (P1+P2 кандидати, probeListingPage), countVerifyCandidates
 │       ├── cli/              # точки входу npm-скриптів (CLI); аргументи й шлях до server/data — ../cliArgs.ts (copyProd.ts рахує шлях сам)
 │       │   ├── scan.ts           # CLI: npm run scan -- --search <id>
@@ -113,7 +116,7 @@ olx-dashboard/
 │       │   └── copyProd.ts       # CLI копія прод-БД (Turso, лише SELECT) у server/data/olx.db, npm run db:copy-prod (docs/plans/old/db-copy-prod.md)
 │       ├── db/
 │       │   ├── schema.sql    # КАНОН схеми БД — джерело істини
-│       │   ├── repos/        # SQL по таблицях: searches, projects, listings, scanRuns, logs, analysis (AI: вибірки, записи результатів, критерії), categories (дерево, base_criteria), batch (applyStatements), manualOrder (ручний порядок ↑/↓ і «нове — згори» для будь-якого списку)
+│       │   ├── repos/        # SQL по таблицях (єдине місце SQL, layers:check): searches, projects, listings (у т.ч. запис скану, вікно покриття, verify P1/P2, filtered_out), scanRuns (життєвий цикл скану/аналізу/verify), logs, analysis (AI: вибірки, записи результатів, критерії), categories (дерево, base_criteria), batch (applyStatements), manualOrder (ручний порядок ↑/↓ і «нове — згори» для будь-якого списку)
 │       │   ├── copyDb.ts     # copyDatabase: схема з sqlite_master + дані keyset-пагінацією за rowid в іншу libSQL-БД (Vitest)
 │       │   └── db.ts         # createClient (@libsql/client; file: локально / Turso у проді), dbGet/dbAll/dbRun обгортки, dbBatchChunked (batch порціями), initDb (executeMultiple schema.sql)
 │       ├── analysis/        # LLM-аналіз (план docs/plans/old/llm-analysis.md, доповнено docs/plans/old/analysis-wizard-review-rework.md)
@@ -137,7 +140,7 @@ olx-dashboard/
 │       │   ├── parse.ts      # парс відповідей LLM (критерії/matching/синоніми) + верифікація evidence (substring, заперечення) + критерії поза списком / протилежного режиму + мерж результатів
 │       │   ├── jevPilotReport.ts # renderReport: report.md Jev-пілота (вартість, метрики релевантності й критеріїв) — чиста функція
 │       │   ├── llmEval.ts    # формат файлів llm:eval, ключі міток, підрахунок метрик (чисті функції, Vitest)
-│       │   ├── text.ts       # stripHtml/normalizeForMatch/evidenceConfirmed/parseBullets/formatBullets/appendBullets/parseParams
+│       │   ├── text.ts       # stripHtml/normalizeForMatch/evidenceConfirmed/parseParams (pros/cons-пункти — ../bullets.ts)
 │       │   ├── aiPicks.ts    # AI Вибір (план docs/plans/old/AI-auto-top.md): buildPickPrompt/parsePickResponse/runAiPicks/toPickItems/buildPickManualZipInstructions (map-reduce НА ФАЙЛАХ без скриптів: агент заповнює ПОРОЖНІ nominations/nominees-NNN.json заготовки в ZIP→сам пише output.json; уніфіковано з кроками 1–2 через manualZip.ts, docs/ai-flow.md)
 │       │   ├── relevance.ts  # семантичний фільтр: prefilterCandidates (евристичний пре-фільтр бренд+модель перед ШІ, тепер з aliases-синонімами), buildRelevancePrompt/parseRelevanceResponse/runRelevance/buildRelevanceZipInstructions (ZIP пре-сідить ПОРОЖНІ classifications/result-NNN.json заготовки — агент заповнює; уніфіковано з AI Вибір через manualZip.ts, docs/ai-flow.md) (docs/plans/old/semantic-relevance-filter.md, docs/plans/old/search-synonyms.md)
 │       │   ├── relevance_merge.py  # ZIP-скрипт ручного режиму: classifications/result-*.json → output.json
@@ -159,9 +162,8 @@ olx-dashboard/
 │       │   ├── selectors.ts    # OLX-селектори + заголовки HTML-запиту (fallback)
 │       │   ├── olxFetcher.ts   # HtmlOlxFetcher: URL-білдер, fetch, cheerio (fallback)
 │       │   ├── dateParser.ts   # parseOlxDate(): текстові дати HTML-fallback → ISO ("Сьогодні/Вчора о HH:MM", "D <місяць> YYYY р.")
-│       │   ├── normalizer.ts   # upsert по olx_id; olx_status auto-disable; filtered_out; postedAt HTML-fallback через parseOlxDate; selectKnownOlxIds (для оцінки ~нових у двофазному deep-скані)
-│       │   ├── statusEngine.ts # applyScanStatuses(): вікно покриття, miss_count, auto-disable/reactivate (Етап 2)
-│       │   ├── refilter.ts     # recomputeFilteredOut(): перерахунок filtered_out після зміни local_filters (лише змінені рядки, порціями)
+│       │   ├── normalizer.ts   # чисті рішення upsert по olx_id (planListingWrites, hasBusinessChange, parsePrice): olx_status auto-disable; filtered_out; postedAt HTML-fallback через parseOlxDate (SQL — db/repos/listings.ts)
+│       │   ├── statusEngine.ts # чисті рішення вікна покриття: coverageWindowFloor/decideCoverageMisses (miss_count, auto-disable; Етап 2); запис — scanner/listingWrites.ts
 │       │   ├── localFilters.ts # parseLocalFilters() (єдиний парсер searches.local_filters) + evaluateFilteredOut(): price_range/cities/sellers/pros/cons/categories (Етап 2; стоп-слова+ranges по params закомментовано)
 │       │   ├── olxCategories.ts # facetToOptions/facetToNodes: чисті перетворення facet категорій OLX (olx-api.md §2.11) → CategoryOption[] / CategoryNode[]; facet тягне graphql/categories.ts, кеш у searches.category_facet
 │       │   ├── audit.ts        # runOlxAudit(): аудит усіх запитів до OLX (статус, тип, шляхи полів / селектори) проти еталону olxAuditEtalon.json (P-017)
@@ -410,13 +412,13 @@ olx-dashboard/
 | Запити з фронту | `web/src/api/*` |
 | UI-сторінки | `web/src/pages/*.tsx`, `web/src/App.tsx` |
 | Налаштування вигляду (тема, видимість колонок) | `web/src/components/settings/SettingsDrawer.tsx` (із секціями в `settings/sections/`), `web/src/App.tsx` (стан), `web/src/utils/storage.ts` (localStorage), `TOGGLEABLE_COLUMNS` у `web/src/components/table/columns.tsx` |
-| Статуси оголошень (вікно покриття, `miss_count`, `olx_status`-disable, ручний override) | `server/src/scraper/statusEngine.ts`, `server/src/scraper/normalizer.ts`, `docs/olx-monitor-spec.md` §6 |
-| Локальні фільтри (`price_range`, `cities`, `sellers`, `categories`, `filtered_out`) | `server/src/scraper/localFilters.ts`, `web/src/components/searches/SearchFiltersDrawer.tsx` (+ `local-filters/CategoryFilter.tsx`), `web/src/utils/localFilters.ts`, `GET /api/searches/:id/filter-options` |
+| Статуси оголошень (вікно покриття, `miss_count`, `olx_status`-disable, ручний override) | `server/src/scraper/statusEngine.ts`, `server/src/scraper/normalizer.ts` (рішення), `server/src/scanner/listingWrites.ts` + `server/src/db/repos/listings.ts` (запис), `docs/olx-monitor-spec.md` §6 |
+| Локальні фільтри (`price_range`, `cities`, `sellers`, `categories`, `filtered_out`) | `server/src/scraper/localFilters.ts`, `server/src/services/refilter.ts`, `web/src/components/searches/SearchFiltersDrawer.tsx` (+ `local-filters/CategoryFilter.tsx`), `web/src/utils/localFilters.ts`, `GET /api/searches/:id/filter-options` |
 | Категорії/підкатегорії з лічильниками + фільтр | `server/src/scraper/graphql/categories.ts` (GraphQL `facets`) + `server/src/scraper/olxCategories.ts` (facet → дерево назв) + `server/src/categories/tree.ts` (`olx_categories`) + `searches.category_facet` (кеш) + `listings.category_id` (локальні лічильники/фільтр), `web/src/utils/categoryCounts.ts` + `web/src/hooks/useCategoryTree.ts` (дерево: скільки покаже таблиця; OLX — у підказці), `web/src/components/searches/local-filters/CategoryFilter.tsx`, `docs/plans/old/category-counts-and-filter.md` |
 | Інлайн-едіт статусу/нотатки/плюсів, масові дії, фільтри таблиці | `web/src/components/table/StatusCell.tsx`, `NoteCell.tsx`, `ProsConsCell.tsx`, `BulkActionBar.tsx`, `ListingsFilterBar.tsx` |
 | Глибокий скан / прогрес сканування | `server/src/scanner/runScan.ts`, `web/src/components/searches/SearchActionPanel.tsx`, `GET /api/searches/:id/scan-status` |
 | Двофазний deep-скан (аналіз → звіт → підтверджений запуск, перевикористання плану) | `server/src/scraper/graphql/fetcher.ts` (`analyzeSplit`/`scanFromPlan`), `server/src/scanner/analyzeScan.ts` (`analyzeScan`/`runDeepScanFromPlan`), `POST /api/searches/:id/scan/analyze`/`/scan/run-plan`, `web/src/hooks/useSearchActionPanel.ts`, `web/src/components/searches/action-panel/ScanPlanReportDialog.tsx` + `docs/plans/old/two-phase-deep-scan.md` |
-| Зупинка скану + прозорість дедупу + історія аналізу | `server/src/scanner/abortControl.ts` (`requestStopScan`), `server/src/scanner/analyzeScan.ts` (`isPlanCached`, `scan_plan`), `server/src/scraper/graphql/fetcher.ts` + `olxFetcher.ts` (`FetchOptions.shouldAbort`), `POST /api/searches/:id/scan/stop`, `GET /api/searches/:id/last-analysis`, `web/src/hooks/useSearchActionPanel.ts`, `web/src/components/searches/action-panel/{ScanProgressPanel,ScanPlanReportDialog,ActionPanelLastScan}.tsx` + `docs/plans/old/deep-scan-stop-and-history.md` |
+| Зупинка скану + прозорість дедупу + історія аналізу | `server/src/scanner/abortControl.ts` (`requestStopScan`), `server/src/scanner/analyzeScan.ts` (`scan_plan`), `server/src/scanner/planCache.ts` (`isAnalysisFresh`), `server/src/scraper/graphql/fetcher.ts` + `olxFetcher.ts` (`FetchOptions.shouldAbort`), `POST /api/searches/:id/scan/stop`, `GET /api/searches/:id/last-analysis`, `web/src/hooks/useSearchActionPanel.ts`, `web/src/components/searches/action-panel/{ScanProgressPanel,ScanPlanReportDialog,ActionPanelLastScan}.tsx` + `docs/plans/old/deep-scan-stop-and-history.md` |
 | Попередження vs помилка скану + людино-зрозуміле зведення warning | `scan_runs.warning` (окремо від `error`) — `server/src/scanner/scanFinalize.ts`, `server/src/db/{schema.sql,db.ts}`; UI: `web/src/utils/scanWarning.ts` (парсер), `web/src/components/searches/action-panel/{ScanWarningSummary,ActionPanelLastScan}.tsx` |
 | Verify-прохід (детект неактивних, дозаповнення опису/продавця) | `server/src/scraper/verifier.ts`, `server/src/scanner/verifyScan.ts` (`runVerify`), `POST /api/searches/:id/verify`, `web/src/components/searches/SearchActionPanel.tsx` |
 | Нормалізація дат HTML-fallback (`posted_at`), вікно пагінації GraphQL | `server/src/scraper/dateParser.ts`, `server/src/scraper/graphql/fetcher.ts`, `server/src/cli/migratePostedAt.ts` |
@@ -425,7 +427,7 @@ olx-dashboard/
 | Синоніми пошукового запиту (мульти-query скан, генерація, alias у AI-фільтрі) | `server/src/scanner/fetchOrchestrator.ts` (`fetchAllQueries`), `server/src/routes/searchSynonyms.ts`, `server/src/analysis/relevance.ts`, `server/src/db/repos/analysis.ts` (`getRelevanceAliases`), `web/src/components/searches/SearchVariantsDialog.tsx` + `docs/plans/old/search-synonyms.md` |
 | Проєкти (групування пошуків в акордеони) | `server/src/routes/projects.ts`, `searches.project_id` (`server/src/db/schema.sql`/`db.ts`), `web/src/api/projects.ts`, `web/src/components/searches/{SearchesPanel,ProjectAccordionItem,ProjectNameDialog,SearchRowMenu}.tsx`, `web/src/components/ConfirmDeleteDialog.tsx` + `docs/plans/old/projects.md` |
 | Чесний статус активності (`olx_status`): поріг disable deep=1/normal=2, перезапис death-детекторами, бейдж+свіжість, ручний інлайн-override | `server/src/scraper/statusEngine.ts` (`threshold`, `olx_status='inactive'`), `server/src/scanner/scanFinalize.ts` (виклик `deep?1:2`), `server/src/scanner/verifyScan.ts` (verify `olx_status='removed'/'active'`), `server/src/routes/listings.ts` (PATCH `olx_status`), `web/src/components/table/ActivityCell.tsx` + `columns.tsx` (колонка «Активність») + `docs/plans/old/honest-olx-status.md` |
-| Оптимізація запису у Turso (діф перед upsert, прибраний індекс `last_seen`, батч statusEngine) | `server/src/scraper/normalizer.ts` (`hasBusinessChange`, `TOUCH_PREFIX`/`TOUCH_SUFFIX`, touch once/day), `server/src/scraper/statusEngine.ts` (`db.batch`), `server/src/db/{schema.sql,db.ts}` (DROP `idx_listings_search_lastseen`) + `docs/plans/old/turso-write-optimization.md` |
+| Оптимізація запису у Turso (діф перед upsert, прибраний індекс `last_seen`, батч statusEngine) | `server/src/scraper/normalizer.ts` (`hasBusinessChange`), `server/src/db/repos/listings.ts` (`TOUCH_PREFIX`/`TOUCH_SUFFIX`, touch once/day), `server/src/db/repos/listings.ts` (`writeScannedListings`, `applyCoverageMisses` — один `db.batch`), `server/src/db/{schema.sql,db.ts}` (DROP `idx_listings_search_lastseen`) + `docs/plans/old/turso-write-optimization.md` |
 | Логування (журнал помилок зі scope/stage, перегляд в UI) | `server/src/logger.ts` (pino, `logError`/`logWarn`), `app_logs` у `server/src/db/schema.sql`, `server/src/routes/logs.ts`, глобальні перехоплювачі в `server/src/index.ts` (`setErrorHandler`, `unhandledRejection`/`uncaughtException`), `web/src/api/logs.ts`, `web/src/components/LogsDialog.tsx` (кнопка в `Header.tsx`) + `docs/plans/old/logging-system.md` |
 | Стійкість великих сканів (інкрементальне збереження, порятунок часткових даних при збої) | `server/src/scanner/scanPersister.ts` (`ScanPersister`), `FetchOptions.onListings` (`server/src/types/scan.ts`), flush-точки у `server/src/scraper/graphql/{fetcher,split}.ts`, порятунок варіанта/бісекції у `server/src/scanner/{fetchOrchestrator,analyzeScan}.ts` + `server/src/scraper/graphql/split.ts` (`probeWarning`), чанкування `db.batch` у `normalizer.ts` + `docs/plans/old/scan-failure-recovery.md` |
 | Скрипти/воркспейси | кореневий `package.json` |
