@@ -9,8 +9,12 @@ export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 /** Заголовки атрибуції OpenRouter (HTTP-Referer / X-Title). */
 export const OPENROUTER_REFERER = 'http://localhost:5173';
 export const OPENROUTER_TITLE = 'OLX Dashboard';
-/** Скільки спроб робить chat() (1 ретрай на невалідному JSON/мережевій помилці). */
+/** Скільки спроб робить chat() (1 ретрай на мережевій помилці, таймауті, 5xx/408/429, порожній відповіді). */
 export const OPENROUTER_MAX_ATTEMPTS = 2;
+/** Таймаут одного запиту chat-completions (великий промпт matching відповідає десятки секунд). */
+export const OPENROUTER_TIMEOUT_MS = 120_000;
+/** Коди 4xx, після яких запит варто повторити (решта 4xx — помилка запиту/ключа/балансу, повтор не допоможе). */
+export const OPENROUTER_RETRYABLE_4XX: readonly number[] = [408, 429];
 /** Обрізання тексту HTTP-помилки OpenRouter у повідомленні. */
 export const OPENROUTER_ERROR_DETAIL_MAX_CHARS = 300;
 /** Примус JSON-відповіді. */

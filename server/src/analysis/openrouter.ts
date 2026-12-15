@@ -6,6 +6,8 @@ import {
   OPENROUTER_MAX_ATTEMPTS,
   OPENROUTER_REFERER,
   OPENROUTER_RESPONSE_FORMAT,
+  OPENROUTER_RETRYABLE_4XX,
+  OPENROUTER_TIMEOUT_MS,
   OPENROUTER_TITLE,
   OPENROUTER_URL,
 } from './constants.js';
@@ -23,6 +25,15 @@ export interface ChatOptions {
   reasoning?: boolean;
 }
 
+/** HTTP-відповідь OpenRouter з помилкою; `retryable` — чи має сенс повторити той самий запит. */
+class OpenRouterHttpError extends Error {
+  readonly retryable: boolean;
+  constructor(status: number, detail: string) {
+    super(`OpenRouter HTTP ${status}: ${detail.slice(0, OPENROUTER_ERROR_DETAIL_MAX_CHARS)}`);
+    this.retryable = status >= 500 || OPENROUTER_RETRYABLE_4XX.includes(status);
+  }
+}
+
 /** Облік вартості виклику (OpenRouter usage accounting). */
 export interface ChatUsage {
   prompt_tokens: number;
@@ -32,8 +43,9 @@ export interface ChatUsage {
 }
 
 /**
- * Один виклик chat-completions. Повертає сирий текст відповіді (без code-fence).
- * 1 ретрай на мережевій/HTTP-помилці. Кидає, якщо ключа немає або відповідь порожня.
+ * Один виклик chat-completions. Повертає сирий текст відповіді (без code-fence). Кожна спроба — з таймаутом
+ * OPENROUTER_TIMEOUT_MS; повтор — на мережевій помилці, таймауті, 5xx/408/429 чи порожній відповіді, але не на
+ * решті 4xx. Кидає, якщо ключа немає або всі спроби невдалі.
  */
 export async function chat(messages: ChatMessage[], options: ChatOptions): Promise<string> {
   return (await chatWithUsage(messages, options)).content;
@@ -72,14 +84,10 @@ export async function chatWithUsage(
           'X-Title': OPENROUTER_TITLE,
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
       });
 
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        throw new Error(
-          `OpenRouter HTTP ${res.status}: ${detail.slice(0, OPENROUTER_ERROR_DETAIL_MAX_CHARS)}`,
-        );
-      }
+      if (!res.ok) throw new OpenRouterHttpError(res.status, await res.text().catch(() => ''));
 
       const json = (await res.json()) as {
         choices?: { message?: { content?: string } }[];
@@ -104,6 +112,7 @@ export async function chatWithUsage(
         errorMessage(err),
         { model: options.model },
       );
+      if (err instanceof OpenRouterHttpError && !err.retryable) break;
     }
   }
 
