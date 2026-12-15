@@ -67,7 +67,7 @@ export function useRelevanceFlow({ search, selectedIds, open, onClose }: UseRele
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const { listings, listingById, counts, effectiveIds } = useAiScope(search.id, selectedIds, open, scope);
+  const { listingById, counts, effectiveIds } = useAiScope(search.id, selectedIds, open, scope);
 
   const { data: preview } = useRelevancePreview(search.id, target, effectiveIds, open && step === 'idle');
 
@@ -188,10 +188,7 @@ export function useRelevanceFlow({ search, selectedIds, open, onClose }: UseRele
       counts,
       statusFilter,
       preview,
-      listings,
       listingsMap: listingById,
-      selectedIds,
-      search,
     },
     actions: {
       setTarget,

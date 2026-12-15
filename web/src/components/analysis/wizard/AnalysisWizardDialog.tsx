@@ -42,7 +42,6 @@ export function AnalysisWizardDialog({ search, selectedIds, open, onClose }: Pro
     if (!open || !w.savedCriteria) return;
     if (w.step !== 1 || w.mode === w.criteriaLoadedMode) return;
     const saved = w.savedCriteria[w.mode] ?? [];
-    w.setStep(1); // ensure we stay on step 1 during load
     useAnalysisWizardStore.getState().setAvailable(saved.map((g) => g.name));
     useAnalysisWizardStore.getState().setSelected(new Set(saved.filter((g) => g.enabled).map((g) => g.name)));
     w.setCriteriaLoadedMode(w.mode);

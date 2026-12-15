@@ -3,6 +3,7 @@ import { LuSparkles } from 'react-icons/lu';
 import { ManualAssistant } from '../ManualAssistant';
 import { ScopeSelector } from '../ScopeSelector';
 import type { useAiPicksFlow } from '../../../hooks/useAiPicksFlow';
+import { PICK_CANDIDATES_LIMIT, PICK_TOP_N } from '../../../constants';
 
 type Flow = ReturnType<typeof useAiPicksFlow>;
 
@@ -20,8 +21,6 @@ export function AiPicksIdleStep({ flow }: Props) {
     candidateCount,
     promptCount,
     useZip,
-    PICK_TOP_N,
-    PICK_CANDIDATES_LIMIT,
     prompt,
     loadingPrompt,
     loadPrompt,

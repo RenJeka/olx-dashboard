@@ -398,7 +398,7 @@ flowchart LR
 - `types/index.ts` — централізований файл з усіма фронтенд-типами: `Listing` (включно з
   `status`, `status_source`, `note`, `filtered_out`, `miss_count`, `olx_status`),
   `ListingStatus`/`LISTING_STATUSES`, `ListingPatch`, `LocalFilters` (`price_range`, `cities`,
-  `sellers`; старі `exclude_keywords`/`ranges` закомментовано), `ParamKeyInfo`, `FilterOptions`,
+  `sellers`; старі `exclude_keywords`/`ranges` закомментовано), `FilterOptions`,
   `LastScanInfo`, `SearchStats`, `Search` (включно з `sort_order`, `visible_total_count`,
   `local_filters`), `NewSearchInput`, `StoredTableState` тощо — дзеркало відповідних типів
   `server/src/types.ts`.

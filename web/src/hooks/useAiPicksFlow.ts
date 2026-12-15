@@ -12,7 +12,7 @@ import { toaster } from '../components/ui/toaster';
 import { useAiScope } from './analysis/useAiScope';
 import type { AiScope } from '../utils/aiScope';
 import { useZipDownload } from './useZipDownload';
-import { MANUAL_PICKS_ZIP_CHUNK_SIZE, PICK_CANDIDATES_LIMIT, PICK_TOP_N } from '../constants';
+import { MANUAL_PICKS_ZIP_CHUNK_SIZE, PICK_CANDIDATES_LIMIT } from '../constants';
 import type { PickItem, PickResult, Search } from '../types';
 
 export type AiPicksStep = 'idle' | 'running' | 'done';
@@ -139,8 +139,6 @@ export function useAiPicksFlow(search: Search, selectedIds: number[], open: bool
     candidateCount,
     promptCount,
     useZip,
-    PICK_TOP_N,
-    PICK_CANDIDATES_LIMIT,
     // ZIP
     zipDownload,
     // Дії
