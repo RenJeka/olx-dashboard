@@ -15,6 +15,7 @@ import {
 } from '../db/repos/listings.js';
 import { LISTING_STATUSES, type ListingPatch } from '../types.js';
 import { DESCRIPTION_PREVIEW_CHARS, LISTING_DETAILS_MAX_IDS, TEXT_SEARCH_CHUNK } from '../constants.js';
+import { numbersFrom } from '../utils.js';
 import { SERVICE_ERRORS } from './constants.js';
 
 const { LISTING_NOT_FOUND } = SERVICE_ERRORS;
@@ -45,7 +46,7 @@ export async function getDetails(id: number): Promise<Record<string, unknown>> {
 
 /** Те саме пакетом (крок перегляду AI-майстра) — лише рядки цього пошуку; нечислові id відкидаються. */
 export async function getDetailsBatch(searchId: number, rawIds: unknown): Promise<Record<string, unknown>[]> {
-  const ids = Array.isArray(rawIds) ? rawIds.map(Number).filter((n) => Number.isInteger(n)) : [];
+  const ids = numbersFrom(rawIds, Number.isInteger);
   if (ids.length > LISTING_DETAILS_MAX_IDS) throw new BadRequestError(`Забагато id (максимум ${LISTING_DETAILS_MAX_IDS})`);
   if (ids.length === 0) return [];
   return listListingDetails(searchId, ids);

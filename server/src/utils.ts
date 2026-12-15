@@ -28,3 +28,11 @@ export async function runBatched<T, R>(
   }
   return { results, errors };
 }
+
+/**
+ * Числа зі значення невідомої форми (тіло запиту): не масив → `[]`; кожен елемент — `Number(…)`, лишаються ті, що
+ * проходять `keep` (викликач обирає: `Number.isFinite` чи `Number.isInteger`).
+ */
+export function numbersFrom(raw: unknown, keep: (n: number) => boolean): number[] {
+  return Array.isArray(raw) ? raw.map(Number).filter((n) => keep(n)) : [];
+}
