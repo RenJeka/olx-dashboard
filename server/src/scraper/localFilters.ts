@@ -1,5 +1,5 @@
 import type { LocalFilters } from '../types.js';
-import { parseBullets } from '../analysis/text.js';
+import { parseBullets } from '../bullets.js';
 
 /** Поля оголошення, потрібні для оцінки локальних фільтрів. */
 export interface FilterableListing {

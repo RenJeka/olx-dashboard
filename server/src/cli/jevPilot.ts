@@ -35,7 +35,7 @@ import { descriptionMap } from '../analysis/promptData.js';
 import { chunk } from '../utils.js';
 import { buildChunkListings, buildMatchingPrompt, type ChunkListing, type PromptListing } from '../analysis/prompts.js';
 import { buildRelevancePrompt, parseRelevanceResponse, prefilterCandidates } from '../analysis/relevance.js';
-import { parseBullets } from '../analysis/text.js';
+import { parseBullets } from '../bullets.js';
 import { renderReport, type CostLine } from '../analysis/jevPilotReport.js';
 import type { AnalysisMode, CriterionGroup } from '../types.js';
 import { enabledGroups, parseCriteriaConfig, serializeCriteriaConfig } from '../analysis/criteria.js';

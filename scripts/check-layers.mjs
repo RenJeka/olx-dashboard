@@ -18,7 +18,7 @@ const RULES = [
     forbid: ['db/db'],
     why: 'доменні модулі — SQL лише в db/repos/',
   })),
-  { from: 'scraper/', forbid: ['db/', 'routes/', 'services/', 'scanner/'], why: 'скрейпер — лише OLX і чиста логіка' },
+  { from: 'scraper/', forbid: ['db/', 'routes/', 'services/', 'scanner/', 'analysis/'], why: 'скрейпер — лише OLX і чиста логіка' },
   { from: 'db/', forbid: ['routes/', 'services/', 'scanner/', 'analysis/', 'categories/'], why: 'шар БД — найнижчий' },
   { from: '', forbid: ['cli/'], why: 'CLI — лише точки входу' },
   { from: '', forbid: ['routes/'], except: ['index.ts', 'routes/'], why: 'маршрути імпортує лише index.ts' },

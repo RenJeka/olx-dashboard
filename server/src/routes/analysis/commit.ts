@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ANALYSIS_SOURCE, DEFAULT_MODEL, MANUAL_MODEL } from '../../analysis/constants.js';
 import { requireMode } from '../../analysis/guards.js';
-import { appendBullets, formatBullets } from '../../analysis/text.js';
+import { appendBullets, formatBullets } from '../../bullets.js';
 import { commitListingCriteria } from '../../db/repos/analysis.js';
 import type { CommitItem } from '../../types.js';
 

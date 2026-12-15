@@ -3,7 +3,8 @@ import { logWarn } from '../logger.js';
 import { invalidateCorpus } from '../cache/textCorpus.js';
 import { refreshBaseCategory } from '../categories/tree.js';
 import { recomputeFilteredOut } from './refilter.js';
-import { parseBullets, parseParams } from '../analysis/text.js';
+import { parseParams } from '../analysis/text.js';
+import { parseBullets } from '../bullets.js';
 import { isAnalysisFresh } from '../scanner/index.js';
 import {
   deleteSearchCascade,

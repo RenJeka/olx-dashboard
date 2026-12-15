@@ -1,7 +1,7 @@
 // Категорії критеріїв мінусів/плюсів (docs/plans/old/criteria-categories.md): формат searches.analysis_criteria,
 // синоніми, перейменування пунктів в оголошеннях. Єдине джерело — не парсити analysis_criteria деінде.
 import type { AnalysisMode, CriteriaConfig, CriterionGroup, LocalFilters } from '../types.js';
-import { formatBullets, parseBullets } from './text.js';
+import { formatBullets, parseBullets } from '../bullets.js';
 
 /** Згортання пробілів + trim (формулювання критерію). */
 export function cleanCriterion(value: string): string {

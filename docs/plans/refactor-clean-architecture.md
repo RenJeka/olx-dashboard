@@ -193,7 +193,10 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
       `localFilters.ts`. → `services/refilter.ts`: читає `getLocalFiltersText`/`listRefilterRows`, пише
       `updateFilteredOut` (той самий `UPDATE` через `dbBatchChunked`); тест переїхав разом із файлом (змінено лише
       шлях імпорту).
-- [ ] 6.4 `parseBullets` (A8) → спільний модуль без залежності `scraper → analysis`.
+- [x] 6.4 `parseBullets` (A8) → спільний модуль без залежності `scraper → analysis`. → `server/src/bullets.ts`
+      (`BULLET_PREFIX`, `parseBullets`, `formatBullets`, `appendBullets` — пара формату pros/cons разом);
+      `scraper/` тепер заборонено імпортувати `analysis/` у `check-layers.mjs`. Поведінку закріплено
+      `bullets.test.ts` (спершу на старому місці).
 - [ ] 6.5 `check-layers.mjs` → строгий режим.
 - [ ] Verify: `normalizer.test.ts`, `statusEngine.test.ts`, `refilter.test.ts`, `localFilters.test.ts` зелені;
       test-cases 7, 9.

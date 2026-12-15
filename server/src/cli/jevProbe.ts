@@ -12,7 +12,8 @@ import { toPromptListing } from '../analysis/promptData.js';
 import { buildChunkListings } from '../analysis/prompts.js';
 import { resolveEffectiveCriteria, type SearchCriteriaRow } from '../analysis/baseCriteria.js';
 import { aliasMap, enabledGroups, phraseKey } from '../analysis/criteria.js';
-import { parseBullets, stripHtml } from '../analysis/text.js';
+import { stripHtml } from '../analysis/text.js';
+import { parseBullets } from '../bullets.js';
 import { dbAll, dbGet } from '../db/db.js';
 
 interface ProbeRow {

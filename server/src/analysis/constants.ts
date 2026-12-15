@@ -99,8 +99,6 @@ export const SAMPLE_SIGNAL_TOKEN_WEIGHT = 300;
 export const EVIDENCE_MIN_LENGTH = 3;
 
 // ── Запис / формат / експорт ───────────────────────────────────────────────────
-/** Префікс пункту у TEXT-полях pros/cons. */
-export const BULLET_PREFIX = '• ';
 /** Джерело аналізу (listings.analysis_source). */
 export const ANALYSIS_SOURCE = { API: 'api', IMPORT: 'import' } as const;
 /** Позначка моделі для ручного імпорту (listings.analysis_model). */
