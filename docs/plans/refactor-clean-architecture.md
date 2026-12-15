@@ -153,9 +153,19 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
 
 - [x] 5.1 `scanner/planCache.ts`: `planCache`, TTL, `isPlanCached`, `isAnalysisFresh`, очищення (+ `cachePlans` — новий
       токен, `takeCachedPlan` — одноразово забрати план свого пошуку).
-- [ ] 5.2 Прибрати дубль A4: спільний цикл варіантів у `fetchOrchestrator.ts` з параметром «як отримати один
+- [x] 5.2 Прибрати дубль A4: спільний цикл варіантів у `fetchOrchestrator.ts` з параметром «як отримати один
       варіант» (звичайний fetch / за планом). `runDeepScanFromPlan` лише готує план і викликає спільний цикл.
       Тексти warning/notes і прогрес (`stage`, `subDone`) — байт-у-байт як зараз.
+      **Рішення (2026-12-15): лише спільні шматки, без одного циклу з параметром.** Один цикл потребував би
+      п'яти перемикачів, кожен під одного викликача: формула прогресу (кумулятивний `maxTotal` проти наперед
+      порахованого `plannedTotal` і «Підготовка…»), перевірка «Зупинити» на початку варіанта (лише план), обробка
+      одного варіанта (звичайний делегує `fetchWithFallback` без multi-query-нот, план — ні; лише план бере
+      `visibleTotalCount` і ставить `partial` за warning), журнал збою (`variant` / `plan-variant`, інший об'єкт
+      помилки й поля) і власний HTML-fallback плану — це прапорці «хто питає» (`development.md` §8). Винесено в
+      `fetchOrchestrator.ts`: `multiQueryNote`, `UNION_COVERAGE_NOTE`, `variantStage` (етап «Синонім/Аналіз «…»
+      (i/n) · …»), `pauseBetweenVariants` (пауза й її етап — три цикли, разом з аналізом), `MergedVariants`
+      (злиття по `olxId` + лічильники). Тексти й прогрес закріплено тестами `scanProgress.test.ts` і
+      `variantLoop.test.ts`; запис SQL/прогресу/журналу сценаріїв до і після — без розбіжностей.
 - [ ] 5.3 SQL з `verifyScan.ts`, `scanRunLifecycle.ts`, `scanFinalize.ts`, `searchLoader.ts`, `analyzeScan.ts` →
       `db/repos/{scanRuns,listings,searches}.ts`.
 - [ ] Verify: тести фази 0.3 + `fetchOrchestrator`, `scanFinalize`, `scanRunLifecycle`, `verifyScan` зелені;
