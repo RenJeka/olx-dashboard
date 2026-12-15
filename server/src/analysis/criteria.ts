@@ -1,8 +1,7 @@
 // Категорії критеріїв мінусів/плюсів (docs/plans/old/criteria-categories.md): формат searches.analysis_criteria,
 // синоніми, перейменування пунктів в оголошеннях. Єдине джерело — не парсити analysis_criteria деінде.
 import type { AnalysisMode, CriteriaConfig, CriterionGroup, LocalFilters } from '../types.js';
-import { BULLET_PREFIX } from './constants.js';
-import { parseBullets } from './text.js';
+import { formatBullets, parseBullets } from './text.js';
 
 /** Згортання пробілів + trim (формулювання критерію). */
 export function cleanCriterion(value: string): string {
@@ -100,9 +99,7 @@ export function aliasMap(groups: CriterionGroup[]): Map<string, string> {
 export function remapBullets(text: string | null, keys: Set<string>, to: string | null): string | null {
   const items = parseBullets(text);
   if (!items.some((i) => keys.has(phraseKey(i)))) return text;
-  return remapList(items, keys, to)
-    .map((i) => `${BULLET_PREFIX}${i}`)
-    .join('\n');
+  return formatBullets(remapList(items, keys, to));
 }
 
 /** Те саме для масиву рядків (local_filters.cons/pros). */

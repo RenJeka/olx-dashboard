@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import {
   ANALYSIS_ERRORS,
-  BULLET_PREFIX,
   JSON_EXPORT_INDENT,
   MANUAL_ZIP_CHUNK_SIZE,
   MAX_ANALYZE_IDS,
@@ -27,7 +26,7 @@ import { chunk } from '../../utils.js';
 import { listAnalysisListings } from '../../db/repos/analysis.js';
 import { resolveEffectiveCriteria } from '../../analysis/baseCriteria.js';
 import { enabledGroups } from '../../analysis/criteria.js';
-import { stripHtml } from '../../analysis/text.js';
+import { formatBullets, stripHtml } from '../../analysis/text.js';
 import { BadRequestError } from '../../errors.js';
 import { buildXlsxBuffer } from '../../export/xlsx.js';
 import { getLogger } from '../../logger.js';
@@ -156,7 +155,7 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
       rows.map((r) => ({
         title: r.title,
         description: stripHtml(r.description),
-        criteria: r.criteria.map((c) => `${BULLET_PREFIX}${c}`).join('\n'),
+        criteria: formatBullets(r.criteria),
       })),
     );
 
