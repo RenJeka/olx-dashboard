@@ -218,6 +218,7 @@ olx-dashboard/
         │   │   ├── SearchesPanel.tsx       # Accordion.Root: секції-проєкти + «Без проєкту»/«Архів» + кнопки «Новий проєкт»/«Новий пошук»
         │   │   ├── SearchGroupAccordionItem.tsx # спільна секція акордеону зі списком SearchRow (без проєкту/архівовані)
         │   │   ├── ProjectAccordionItem.tsx # секція-акордеон проєкту: меню (перейменувати/видалити) + реордер + список SearchRow (docs/plans/old/projects.md)
+        │   │   ├── MoveButtons.tsx         # пара стрілок ручного порядку ↑/↓ (проєкт, пошук)
         │   │   ├── ProjectNameDialog.tsx   # модалка назви проєкту — створення і перейменування (запит — у викликача)
         │   │   ├── SearchCreateDialog.tsx  # модалка створення пошуку (кнопка «Новий пошук»; стан — useNewSearchForm)
         │   │   ├── SearchRow.tsx           # рядок пошуку: назва/запит/ціна, бейдж синонімів, реордер ↑/↓, SearchRowMenu

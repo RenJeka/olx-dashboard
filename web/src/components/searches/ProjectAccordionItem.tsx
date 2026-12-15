@@ -1,17 +1,10 @@
 import { useState } from 'react';
 import { Accordion, Badge, HStack, IconButton, Menu, Portal, Stack, Text } from '@chakra-ui/react';
-import {
-  LuChevronDown,
-  LuChevronUp,
-  LuEllipsisVertical,
-  LuFolder,
-  LuPencil,
-  LuTrash2,
-} from 'react-icons/lu';
+import { LuEllipsisVertical, LuFolder, LuPencil, LuTrash2 } from 'react-icons/lu';
 import { SearchRow } from './SearchRow';
+import { MoveButtons } from './MoveButtons';
 import { ProjectNameDialog } from './ProjectNameDialog';
 import { ConfirmDeleteDialog } from '../ConfirmDeleteDialog';
-import { Tooltip } from '../ui/tooltip';
 import { useDeleteProject, useReorderProjects, useUpdateProject } from '../../api';
 import { toaster } from '../ui/toaster';
 import { showErrorToast } from '../../utils/toast';
@@ -93,28 +86,13 @@ export function ProjectAccordionItem({
           <Accordion.ItemIndicator />
         </Accordion.ItemTrigger>
 
-        <Tooltip content="Пересунути вгору">
-          <IconButton
-            aria-label="Пересунути проєкт вгору"
-            size="2xs"
-            variant="ghost"
-            disabled={isFirst || reorderProject.isPending}
-            onClick={() => handleMove('up')}
-          >
-            <LuChevronUp />
-          </IconButton>
-        </Tooltip>
-        <Tooltip content="Пересунути вниз">
-          <IconButton
-            aria-label="Пересунути проєкт вниз"
-            size="2xs"
-            variant="ghost"
-            disabled={isLast || reorderProject.isPending}
-            onClick={() => handleMove('down')}
-          >
-            <LuChevronDown />
-          </IconButton>
-        </Tooltip>
+        <MoveButtons
+          isFirst={isFirst}
+          isLast={isLast}
+          isPending={reorderProject.isPending}
+          onMove={handleMove}
+          subject="проєкт"
+        />
 
         <Menu.Root positioning={{ placement: 'bottom-end' }}>
           <Menu.Trigger asChild>

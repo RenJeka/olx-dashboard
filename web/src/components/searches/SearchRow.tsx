@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Badge, Box, HStack, IconButton, Stack, Text } from '@chakra-ui/react';
-import { LuChevronDown, LuChevronUp } from 'react-icons/lu';
+import { Badge, Box, HStack, Stack, Text } from '@chakra-ui/react';
 import { SearchRowMenu } from './SearchRowMenu';
+import { MoveButtons } from './MoveButtons';
 import { ConfirmDeleteDialog } from '../ConfirmDeleteDialog';
 import { SearchFiltersDrawer } from './SearchFiltersDrawer';
 import { CriteriaManagerDialog } from '../analysis/criteria/CriteriaManagerDialog';
@@ -127,36 +127,7 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
           )}
         </Box>
         {!isArchived && (
-          <>
-            <Tooltip content="Пересунути вгору">
-              <IconButton
-                aria-label="Пересунути вгору"
-                size="2xs"
-                variant="ghost"
-                disabled={isFirst || reorderSearch.isPending}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleMove('up');
-                }}
-              >
-                <LuChevronUp />
-              </IconButton>
-            </Tooltip>
-            <Tooltip content="Пересунути вниз">
-              <IconButton
-                aria-label="Пересунути вниз"
-                size="2xs"
-                variant="ghost"
-                disabled={isLast || reorderSearch.isPending}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleMove('down');
-                }}
-              >
-                <LuChevronDown />
-              </IconButton>
-            </Tooltip>
-          </>
+          <MoveButtons isFirst={isFirst} isLast={isLast} isPending={reorderSearch.isPending} onMove={handleMove} />
         )}
         <SearchRowMenu
           isArchived={isArchived}
