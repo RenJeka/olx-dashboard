@@ -21,8 +21,27 @@ import { ask } from '../../analysis/llm.js';
 import { excludeOppositeCriteria, parseCriteriaResponse, parseGroupSuggestions } from '../../analysis/parse.js';
 import { remapSearchCriteria } from '../../analysis/criteriaRemap.js';
 import { buildCriteriaPrompt, buildGroupingPrompt, pickSample } from '../../analysis/prompts.js';
-import { listAnalysisListings, updateSearchCriteria } from '../../db/repos/analysis.js';
+import { listAnalysisListings, updateSearchCriteria, type SearchRow } from '../../db/repos/analysis.js';
 import { BadRequestError, errorMessage } from '../../errors.js';
+import type { AnalysisMode, CriterionGroup } from '../../types.js';
+
+/**
+ * Промпт генерації критеріїв режиму: вибірка описів пошуку + наявні пункти (базові й власні, «не повторюй») +
+ * пункти протилежного режиму («не включай»). `opposite` — для відсіву з відповіді.
+ */
+async function criteriaPromptFor(
+  search: SearchRow,
+  mode: AnalysisMode,
+  sampleSize: number,
+  extra?: string,
+): Promise<{ prompt: string; opposite: CriterionGroup[] }> {
+  const listings = await listAnalysisListings(search.id, []);
+  const sample = pickSample(listings, sampleSize);
+  const { config } = await resolveEffectiveCriteria(search);
+  const opposite = config[OPPOSITE_MODE[mode]];
+  const descriptions = sample.map((l) => l.description ?? '');
+  return { prompt: buildCriteriaPrompt(search.name, descriptions, mode, extra, config[mode], opposite), opposite };
+}
 
 export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
   // Категорії критеріїв пошуку (docs/plans/old/criteria-categories.md; старий формат нормалізується) —
@@ -42,18 +61,8 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
     const mode = requireMode(req.body.mode);
     requireApiKey();
 
-    const listings = await listAnalysisListings(search.id, []);
-    const sample = pickSample(listings, req.body.sampleSize ?? DEFAULT_SAMPLE_SIZE);
-    const { config } = await resolveEffectiveCriteria(search);
-    const opposite = config[OPPOSITE_MODE[mode]];
-    const prompt = buildCriteriaPrompt(
-      search.name,
-      sample.map((l) => l.description ?? ''),
-      mode,
-      req.body.extra,
-      config[mode],
-      opposite,
-    );
+    const sampleSize = req.body.sampleSize ?? DEFAULT_SAMPLE_SIZE;
+    const { prompt, opposite } = await criteriaPromptFor(search, mode, sampleSize, req.body.extra);
 
     try {
       const raw = await ask(prompt, req.body);
@@ -96,17 +105,7 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
       const search = await requireSearch(Number(req.params.id));
       const mode = requireMode(req.query.mode);
 
-      const listings = await listAnalysisListings(search.id, []);
-      const sample = pickSample(listings, DEFAULT_SAMPLE_SIZE);
-      const { config } = await resolveEffectiveCriteria(search);
-      const prompt = buildCriteriaPrompt(
-        search.name,
-        sample.map((l) => l.description ?? ''),
-        mode,
-        req.query.extra,
-        config[mode],
-        config[OPPOSITE_MODE[mode]],
-      );
+      const { prompt } = await criteriaPromptFor(search, mode, DEFAULT_SAMPLE_SIZE, req.query.extra);
       return { prompt };
     },
   );
