@@ -34,6 +34,21 @@ describe('detachGroupAlias', () => {
       ],
     },
     {
+      name: 'detachGroupAlias — пункт, який `keep` лишає, не змінюється',
+      run: () =>
+        detachGroupAlias(
+          [{ ...scratches, base: { categoryId: 1, label: 'Телефони' } }, scratches],
+          'подряпини',
+          'сколи',
+          (g) => !!g.base,
+        ),
+      expected: [
+        { ...scratches, base: { categoryId: 1, label: 'Телефони' } },
+        expect.objectContaining({ name: 'подряпини', aliases: ['потертості'] }),
+        { name: 'сколи', aliases: [], enabled: false },
+      ],
+    },
+    {
       name: 'detachGroupAlias — невідомий пункт — без змін',
       run: () => detachGroupAlias([battery], 'подряпини', 'сколи'),
       expected: [battery],

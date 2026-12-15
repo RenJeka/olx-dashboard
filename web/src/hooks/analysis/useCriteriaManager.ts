@@ -149,9 +149,8 @@ export function useCriteriaManager(searchId: number, initialMode: AnalysisMode) 
 
   /** Вийняти синонім з категорії — стає окремою категорією з тією ж позначкою «в аналізі». */
   function detachAlias(name: string, alias: string) {
-    // Базовий пункт змінюється лише у вікні «Базові плюси й мінуси».
-    if (groups.find((g) => g.name === name)?.base) return;
-    void saveGroups(detachGroupAlias(groups, name, alias)).catch(() => {});
+    // Базовий пункт змінюється лише у вікні «Базові плюси й мінуси» — його не чіпаємо.
+    void saveGroups(detachGroupAlias(groups, name, alias, (g) => !!g.base)).catch(() => {});
   }
 
   /** Ключі формулювань обраних рядків (назви + синоніми категорій, пункти «лише в оголошеннях»). */

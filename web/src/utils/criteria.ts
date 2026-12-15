@@ -83,10 +83,18 @@ export function toggleGroupEnabled(groups: CriterionGroup[], name: string): Crit
   return groups.map((g) => (g.name === name ? { ...g, enabled: !g.enabled } : g));
 }
 
-/** Виймає синонім `alias` з пункту `name`: синонім стає окремим пунктом із тією ж позначкою «в аналізі». */
-export function detachGroupAlias(groups: CriterionGroup[], name: string, alias: string): CriterionGroup[] {
+/**
+ * Виймає синонім `alias` з пункту `name`: синонім стає окремим пунктом із тією ж позначкою «в аналізі».
+ * `keep` — пункти з цією назвою, які лишаються без змін (рішення викликача, напр. базові у вікні пошуку).
+ */
+export function detachGroupAlias(
+  groups: CriterionGroup[],
+  name: string,
+  alias: string,
+  keep: (g: CriterionGroup) => boolean = () => false,
+): CriterionGroup[] {
   return groups.flatMap((g) =>
-    g.name === name
+    g.name === name && !keep(g)
       ? [{ ...g, aliases: g.aliases.filter((a) => a !== alias) }, { name: alias, aliases: [], enabled: g.enabled }]
       : [g],
   );
