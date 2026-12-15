@@ -1,6 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './base';
 import type { ScanResult, ScanStatus, VerifyResult, ScanPlan, LastAnalysis } from '../types';
+
+/**
+ * Що застаріває після скану чи verify: оголошення й статистика пошуку, а також лічильник видимих у списку
+ * пошуків (`searches.visible_total_count`) і фасети категорій (FilterOptions), які сервер теж оновлює.
+ */
+function invalidateAfterScan(qc: QueryClient, searchId: number) {
+  qc.invalidateQueries({ queryKey: ['listings', searchId] });
+  qc.invalidateQueries({ queryKey: ['search-stats', searchId] });
+  qc.invalidateQueries({ queryKey: ['searches'] });
+  qc.invalidateQueries({ queryKey: ['filter-options', searchId] });
+}
 
 export function useScan() {
   const qc = useQueryClient();
@@ -10,10 +21,7 @@ export function useScan() {
       api<ScanResult>(`/api/searches/${searchId}/scan${deep ? '?deep=true' : ''}`, {
         method: 'POST',
       }),
-    onSuccess: (_data, { searchId }) => {
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
-      qc.invalidateQueries({ queryKey: ['search-stats', searchId] });
-    },
+    onSuccess: (_data, { searchId }) => invalidateAfterScan(qc, searchId),
   });
 }
 
@@ -24,10 +32,7 @@ export function useVerify() {
     mutationKey: ['verify'],
     mutationFn: (searchId: number) =>
       api<VerifyResult>(`/api/searches/${searchId}/verify`, { method: 'POST' }),
-    onSuccess: (_data, searchId) => {
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
-      qc.invalidateQueries({ queryKey: ['search-stats', searchId] });
-    },
+    onSuccess: (_data, searchId) => invalidateAfterScan(qc, searchId),
   });
 }
 
@@ -55,10 +60,7 @@ export function useRunScanPlan() {
         method: 'POST',
         json: { planToken },
       }),
-    onSuccess: (_data, { searchId }) => {
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
-      qc.invalidateQueries({ queryKey: ['search-stats', searchId] });
-    },
+    onSuccess: (_data, { searchId }) => invalidateAfterScan(qc, searchId),
   });
 }
 
