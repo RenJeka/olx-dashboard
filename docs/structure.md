@@ -70,7 +70,9 @@ olx-dashboard/
 │       ├── index.ts          # Fastify bootstrap, assertAuthConfigured(), CORS (WEB_ORIGIN + credentials), authPlugin+authRoutes ДО доменних, /health, await initDb(), listen :3001 host 0.0.0.0
 │       ├── constants.ts      # налаштовувані числа сервера поза AI і збором з OLX: ліміти відповідей, порції, таймаути Redis, зберігання журналу
 │       ├── errors.ts         # HttpError + BadRequest/NotFound/Conflict/GoneError — сервіси кидають, routes/errorHandler.ts відповідає {error} з кодом; errorMessage(err) — текст кинутого значення
-│       ├── services/         # use-cases для роутів: searches, projects, listings, logs (валідація → HttpError, без Fastify); constants.ts — SERVICE_ERRORS (тексти помилок)
+│       ├── utils.ts          # спільні чисті утиліти: chunk (порції), runBatched (порції по черзі, помилка порції → errors), numbersFrom (числа з довільного масиву)
+│       ├── cliArgs.ts        # спільне для cli/: arg/hasFlag (argv), dataDir (server/data), requireApiKeyOrExit; поза cli/, бо cli/ ніхто не імпортує
+│       ├── services/         # use-cases для роутів: searches, projects, listings, logs, relevance (ціль, обсяг і злиття імпорту семантичного фільтра; валідація → HttpError, без Fastify); constants.ts — SERVICE_ERRORS (тексти помилок)
 │       ├── cache/            # кеш пошуку в описі (docs/plans/redis-description-search-cache.md)
 │       │   ├── redis.ts      # клієнт Redis за REDIS_URL (best-effort, таймаут, префікс ключів, INFO/трафік); setCacheStoreForTests
 │       │   └── textCorpus.ts # корпус пошуку: пам'ять процесу → Redis (gzip) → Turso; invalidateCorpus у upsertListings/видаленні пошуку
@@ -85,7 +87,7 @@ olx-dashboard/
 │       │   └── analysis.ts   # AI аналіз, relevance, aiPicks
 │       ├── types.ts          # barrel-файл експорту доменних типів + інтерфейс OlxFetcher
 │       ├── categories/        # глобальне дерево категорій OLX (таблиця olx_categories)
-│       │   ├── tree.ts       # upsertCategories (лише нові/змінені вузли), pickBaseCategory, ancestorIds/descendantIds, refreshBaseCategory
+│       │   ├── tree.ts       # upsertCategories (лише нові/змінені вузли), pickBaseCategory, ancestorIds, refreshBaseCategory
 │       │   ├── collector.ts  # collectCategories(words, {delayMs}): збирач дерева по списку слів (facet → upsert по слову, пауза 1–2 с)
 │       │   └── seedWords.ts  # SEED_WORDS: стартові слова по кореневих розділах OLX
 │       ├── scanner/           # модулі сканування (розбитий scanner.ts)
@@ -100,11 +102,11 @@ olx-dashboard/
 │       │   ├── runScan.ts    # runScan (normal/deep): fetchAllQueries → finalizeScanResult
 │       │   ├── analyzeScan.ts # analyzeScan (probe-фаза), runDeepScanFromPlan (запуск за планом), кеш планів (TTL)
 │       │   └── verifyScan.ts # runVerify (P1+P2 кандидати, probeListingPage), countVerifyCandidates
-│       ├── cli/              # точки входу npm-скриптів (CLI); шляхи до server/data — від cli/ на 2 рівні вгору
+│       ├── cli/              # точки входу npm-скриптів (CLI); аргументи й шлях до server/data — ../cliArgs.ts (copyProd.ts рахує шлях сам)
 │       │   ├── scan.ts           # CLI: npm run scan -- --search <id>
 │       │   ├── collectCategories.ts # CLI: npm run categories:collect [-- --words "a,b"] — збір дерева категорій OLX
 │       │   ├── olxAudit.ts       # CLI: npm run olx:audit [-- --query "<слово>"] [-- --update] — аудит запитів до OLX (docs/instructions/olx-api-audit.md)
-│       │   ├── jevPilot.ts       # CLI-пілот Jev (npm run jev:pilot): вартість і згода Jev vs LLM на вибірці з JSON, звіт у server/data/jev-pilot/ (docs/plans/old/jev-model.md)
+│       │   ├── jevPilot.ts       # CLI-пілот Jev (npm run jev:pilot): вартість і згода Jev vs LLM на вибірці з JSON, звіт у server/data/jev-pilot/ (рендер — analysis/jevPilotReport.ts; docs/plans/old/jev-model.md)
 │       │   ├── jevProbe.ts       # CLI-проба кроку 2 Jev (npm run jev:probe): сирий запит/відповідь і ймовірності по критеріях, JSON у server/data/jev-pilot/ (docs/plans/old/jev-model.md)
 │       │   ├── llmEval.ts        # CLI-замір точності LLM (npm run llm:eval -- run|report): генерація + пошук, бюджет, файли в server/data/llm-eval/ (docs/plans/old/llm-haiku-prompt-audit.md)
 │       │   ├── migratePostedAt.ts # CLI одноразова міграція: текстовий posted_at (HTML-fallback) → ISO, npm run migrate:posted-at
@@ -117,21 +119,25 @@ olx-dashboard/
 │       ├── analysis/        # LLM-аналіз (план docs/plans/old/llm-analysis.md, доповнено docs/plans/old/analysis-wizard-review-rework.md)
 │       │   ├── constants.ts  # magic-значення (моделі, ліміти, чанки, MIME, ANALYSIS_ERRORS — усі тексти помилок AI-маршрутів) + isMode() type guard
 │       │   ├── config.ts     # завантаження server/.env (process.loadEnvFile) + hasApiKey/getApiKey
-│       │   ├── criteria.ts   # категорії критеріїв (docs/plans/old/criteria-categories.md): парс analysis_criteria, синоніми, planRemap/remapBullets/remapLocalFilters
-│       │   ├── baseCriteria.ts # базові плюси/мінуси категорій (docs/plans/old/base-criteria.md): mergeBaseCriteria/stripBaseCriteria/applyCriteriaBody/retainAbsorbedOwn/getEffectiveCriteria, парс searches.base_disabled
+│       │   ├── criteria.ts   # категорії критеріїв (docs/plans/old/criteria-categories.md): парс analysis_criteria, синоніми, phrasesOf/phraseKeys, planRemap/remapBullets/remapLocalFilters
+│       │   ├── baseCriteria.ts # базові плюси/мінуси категорій (docs/plans/old/base-criteria.md): mergeBaseCriteria/stripBaseCriteria/applyCriteriaBody/retainAbsorbedOwn/resolveEffectiveCriteria/loadOwnAndInherited, парс searches.base_disabled
 │       │   ├── remap.ts      # спільні кроки remap критеріїв: parseRemapOps/planRemapSteps/remapListingStatements/remapBaseDisabled (пошук і категорія)
 │       │   ├── criteriaRemap.ts # use-cases remap критеріїв без AI: remapSearchCriteria (пошук), remapCategoryCriteria (базовий набір категорії)
-│       │   ├── promptData.ts # трансформації для промптів: toPromptListing/descriptionMap/chunk + ANALYZE_PY_PATH
+│       │   ├── promptData.ts # трансформації для промптів: toPromptListing/descriptionMap + ANALYZE_PY_PATH (chunk — у ../utils.ts)
 │       │   ├── prompts.ts    # buildCriteriaPrompt/buildMatchingPrompt/pickSample/buildManualZipInstructions/buildChunkListings/buildSynonymsPrompt/PATTERNS_EXAMPLE_JSON — ЄДИНЕ джерело промптів
-│       │   ├── guards.ts     # передумови AI-запитів: requireSearch (404) / requireApiKey (409) / requireMode (400) — кидають HttpError
+│       │   ├── guards.ts     # передумови AI-запитів: requireSearch (404) / requireApiKey (409) / requireMode (400) / requireParsed (помилка парсу імпорту → 400) — кидають HttpError
 │       │   ├── manualZip.ts  # імена файлів ZIP-пакета (ZIP_FILES, numberedFile) + спільні фрагменти ручних (ZIP) промптів усіх 3 AI-кроків: mechanicalIntro/packageContents/forbidden(+FORBID_*)/resultLine/fallbackBlock/OUTPUT_FILE (уніфікація map→файли→reduce→output.json, docs/ai-flow.md)
 │       │   ├── analyze.py     # готовий детермінований Python-движок для ZIP-пакета ручного режиму (regex-матчинг, клауза-скоуп заперечення, морфологічні стеми, evidence з опису, без stdout); кладеться в ZIP
-│       │   ├── openrouter.ts # chat()/chatWithUsage() — POST /chat/completions (json_object, ретрай, зняття code-fence; usage.cost для замірів)
+│       │   ├── openrouter.ts # chat()/chatWithUsage() — POST /chat/completions (json_object, таймаут, ретрай лише 5xx/408/429/мережа, зняття code-fence; usage.cost для замірів)
+│       │   ├── llm.ts        # ask(prompt, {model, reasoning}) — один запит користувача до LLM (дефолтна модель); усі AI-маршрути кличуть його
+│       │   ├── json.ts       # stripCodeFence/extractJson/unwrapList — спільне витягання JSON з відповіді LLM
+│       │   ├── matching.ts   # runMatching: крок 2 авто-режиму (порції → ask → parseMatchingResponse, помилки порцій окремо)
 │       │   ├── jev.ts        # Jev через OpenRouter Decisions API (docs/jev.md): decide (ретраї, спільна пауза на 429), runPool, listingState, relevanceQuestion/criteriaQuestions/criteriaAbove
 │       │   ├── jevEngine.ts  # рушій «Jev» кроків 1–2: runJevRelevance / runJevMatching (пороги JEV_*_THRESHOLD, usage + model у відповіді)
 │       │   ├── parse.ts      # парс відповідей LLM (критерії/matching/синоніми) + верифікація evidence (substring, заперечення) + критерії поза списком / протилежного режиму + мерж результатів
+│       │   ├── jevPilotReport.ts # renderReport: report.md Jev-пілота (вартість, метрики релевантності й критеріїв) — чиста функція
 │       │   ├── llmEval.ts    # формат файлів llm:eval, ключі міток, підрахунок метрик (чисті функції, Vitest)
-│       │   ├── text.ts       # stripHtml/normalizeForMatch/evidenceConfirmed/parseBullets
+│       │   ├── text.ts       # stripHtml/normalizeForMatch/evidenceConfirmed/parseBullets/formatBullets/appendBullets/parseParams
 │       │   ├── aiPicks.ts    # AI Вибір (план docs/plans/old/AI-auto-top.md): buildPickPrompt/parsePickResponse/runAiPicks/toPickItems/buildPickManualZipInstructions (map-reduce НА ФАЙЛАХ без скриптів: агент заповнює ПОРОЖНІ nominations/nominees-NNN.json заготовки в ZIP→сам пише output.json; уніфіковано з кроками 1–2 через manualZip.ts, docs/ai-flow.md)
 │       │   ├── relevance.ts  # семантичний фільтр: prefilterCandidates (евристичний пре-фільтр бренд+модель перед ШІ, тепер з aliases-синонімами), buildRelevancePrompt/parseRelevanceResponse/runRelevance/buildRelevanceZipInstructions (ZIP пре-сідить ПОРОЖНІ classifications/result-NNN.json заготовки — агент заповнює; уніфіковано з AI Вибір через manualZip.ts, docs/ai-flow.md) (docs/plans/old/semantic-relevance-filter.md, docs/plans/old/search-synonyms.md)
 │       │   ├── relevance_merge.py  # ZIP-скрипт ручного режиму: classifications/result-*.json → output.json
