@@ -6,7 +6,7 @@
 //                        [--max-aliases N] [--out <dir>]   # синонімів у питанні Jev; тека звіту
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { arg, dataDir, requireOrExit } from '../cliArgs.js';
 import { hasApiKey } from '../analysis/config.js';
 import {
   AUTO_CHUNK_SIZE,
@@ -32,10 +32,12 @@ import {
 } from '../analysis/jev.js';
 import { chatWithUsage } from '../analysis/openrouter.js';
 import { parseMatchingResponse } from '../analysis/parse.js';
-import { descriptionMap, chunk } from '../analysis/promptData.js';
+import { descriptionMap } from '../analysis/promptData.js';
+import { chunk } from '../utils.js';
 import { buildChunkListings, buildMatchingPrompt, type ChunkListing, type PromptListing } from '../analysis/prompts.js';
 import { buildRelevancePrompt, parseRelevanceResponse, prefilterCandidates } from '../analysis/relevance.js';
-import { parseBullets } from '../analysis/text.js';
+import { parseBullets } from '../bullets.js';
+import { renderReport, type CostLine } from '../analysis/jevPilotReport.js';
 import type { AnalysisMode, CriterionGroup } from '../types.js';
 import { enabledGroups, parseCriteriaConfig, serializeCriteriaConfig } from '../analysis/criteria.js';
 
@@ -67,16 +69,9 @@ interface Sample {
   listings: SampleListing[];
 }
 
-const PILOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'jev-pilot');
-const THRESHOLDS = [0.3, 0.5, 0.7, 0.9];
+const PILOT_DIR = dataDir('jev-pilot');
 const ALL_VARIANTS = ['L', 'A1s', 'A1f', 'A2', 'B', 'UK'] as const;
 type Variant = (typeof ALL_VARIANTS)[number];
-
-function arg(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  const i = argv.indexOf(`--${name}`);
-  return i !== -1 && i + 1 < argv.length ? argv[i + 1] : undefined;
-}
 
 function jsonArray(text: string | null): string[] {
   try {
@@ -94,16 +89,6 @@ function parseCriteria(text: string | null): Record<AnalysisMode, CriterionGroup
 }
 
 // ── Облік вартості ─────────────────────────────────────────────────────────────
-
-interface CostLine {
-  variant: string;
-  listings: number;
-  requests: number;
-  errors: number;
-  inputTokens: number;
-  outputTokens: number;
-  cost: number;
-}
 
 function newCost(variant: string): CostLine {
   return { variant, listings: 0, requests: 0, errors: 0, inputTokens: 0, outputTokens: 0, cost: 0 };
@@ -134,56 +119,6 @@ async function runJev(
   });
   return out;
 }
-
-// ── Метрики ────────────────────────────────────────────────────────────────────
-
-interface Confusion {
-  n: number;
-  tp: number;
-  fp: number;
-  fn: number;
-  tn: number;
-}
-
-function confusion(pred: Map<number, boolean>, gold: Map<number, boolean>): Confusion {
-  const c: Confusion = { n: 0, tp: 0, fp: 0, fn: 0, tn: 0 };
-  for (const [id, g] of gold) {
-    const p = pred.get(id);
-    if (p === undefined) continue;
-    c.n++;
-    if (p && g) c.tp++;
-    else if (p && !g) c.fp++;
-    else if (!p && g) c.fn++;
-    else c.tn++;
-  }
-  return c;
-}
-
-const pct = (a: number, b: number) => (b === 0 ? '—' : `${Math.round((100 * a) / b)}%`);
-
-function confusionCells(c: Confusion): string {
-  return `${c.n} | ${pct(c.tp, c.tp + c.fp)} | ${pct(c.tp, c.tp + c.fn)} | ${pct(c.tp + c.tn, c.n)} | ${c.tp}/${c.fp}/${c.fn}/${c.tn}`;
-}
-
-function atThreshold(probs: Map<number, number>, t: number): Map<number, boolean> {
-  return new Map([...probs].map(([id, p]) => [id, p >= t]));
-}
-
-/** Пари (id|mode|criterion) для порівняння множин критеріїв. */
-function pairKeys(byId: Map<number, Record<AnalysisMode, string[]>>): Set<string> {
-  const s = new Set<string>();
-  for (const [id, rec] of byId) for (const mode of ['cons', 'pros'] as const) for (const c of rec[mode]) s.add(`${id}|${mode}|${c.toLowerCase()}`);
-  return s;
-}
-
-function setAgreement(pred: Set<string>, ref: Set<string>): string {
-  let tp = 0;
-  for (const k of pred) if (ref.has(k)) tp++;
-  return `${pct(tp, pred.size)} | ${pct(tp, ref.size)} | ${tp}/${pred.size - tp}/${ref.size - tp}`;
-}
-
-const usd = (n: number) => `$${n.toFixed(6)}`;
-const per1000 = (cost: number, listings: number) => (listings === 0 ? '—' : `$${((cost / listings) * 1000).toFixed(4)}`);
 
 // ── Спірні випадки для ручної розмітки ─────────────────────────────────────────
 
@@ -287,10 +222,7 @@ async function main(): Promise<void> {
     await exportSample(Number(exportId), Number(arg('limit') ?? 200), arg('sample') ?? join(PILOT_DIR, 'sample.json'));
     return;
   }
-  if (!hasApiKey()) {
-    console.error('Немає OPENROUTER_API_KEY у server/.env — пілот не може викликати Jev/LLM.');
-    process.exit(1);
-  }
+  requireOrExit(hasApiKey(), 'Немає OPENROUTER_API_KEY у server/.env — пілот не може викликати Jev/LLM.');
   const samplePath = arg('sample') ?? join(PILOT_DIR, 'sample.json');
   const outDir = arg('out') ?? PILOT_DIR;
   const limit = Number(arg('limit') ?? Infinity);
@@ -437,56 +369,28 @@ async function main(): Promise<void> {
     costs.push(line);
   }
 
-  // ── Звіт ──
-  const uniqueStates = new Set(cands.map((c) => JSON.stringify(listingState(c, MATCHING_DESC_SLICE)))).size;
-  const md: string[] = [];
-  md.push(`# Jev-пілот — звіт`, '');
-  md.push(`- Дата: ${new Date().toISOString()}; пошук #${sample.search.id} «${sample.search.query}», ціль «${target}»${aliases.length ? `, синоніми: ${aliases.join(', ')}` : ''}; у питанні Jev синонімів ${jevAliases.length}.`);
-  md.push(`- Вибірка ${rows.length}; у AI після префільтра ${cands.length}; унікальних state ${uniqueStates}.`);
-  md.push(`- Еталон релевантності: manual ${gold.size}, збережений LLM ${llmStored.size}. Збережених аналізів мінусів/плюсів: ${storedCriteria.size}.`);
-  md.push(`- Критеріїв: мінуси ${criteria.cons.length}, плюси ${criteria.pros.length}. Поріг релевантності для A2/B: ${relThreshold}.`, '');
-
-  md.push('## Вартість', '', '| Варіант | Оголошень | Запитів | Помилок | Вхідних токенів/оголошення | Вартість | На 1000 оголошень |', '|---|---|---|---|---|---|---|');
-  for (const c of costs) {
-    md.push(`| ${c.variant} | ${c.listings} | ${c.requests} | ${c.errors} | ${c.listings ? Math.round(c.inputTokens / c.listings) : '—'} | ${usd(c.cost)} | ${per1000(c.cost, c.listings)} |`);
-  }
-  const sum = (prefix: string[]) => costs.filter((c) => prefix.some((p) => c.variant.startsWith(p))).reduce((s, c) => s + c.cost, 0);
-  md.push('', `Шляхи на ${cands.length} оголошень (після префільтра): L = ${usd(sum(['L1', 'L2']))}, A = A1-short + A2 = ${usd(sum(['A1-short', 'A2']))}, B = ${usd(sum(['B ']))}.`);
-  md.push('Увага: вартість LLM (L) залежить від `usage.cost` OpenRouter; 0 означає, що провайдер не віддав cost.', '');
-
-  // Відсіяні код-префільтром — вердикт «ні» для будь-якого рушія (як у проді), а не «немає даних».
-  const withRejected = (pred: Map<number, boolean>) => new Map([...rejected.map((r): [number, boolean] => [r.id, false]), ...pred]);
-  md.push('## Крок 1 — релевантність', '', 'Колонки: n | precision | recall | accuracy | tp/fp/fn/tn. Відсіяні префільтром рахуються як «ні».', '');
-  for (const [refName, ref] of [['manual (золото)', gold], ['збережений LLM', llmStored]] as const) {
-    if (ref.size === 0) continue;
-    md.push(`### Проти: ${refName}`, '', '| Варіант | Поріг | n | P | R | Acc | tp/fp/fn/tn |', '|---|---|---|---|---|---|---|');
-    if (llmRel.size) md.push(`| L1 свіжий LLM | — | ${confusionCells(confusion(withRejected(llmRel), ref))} |`);
-    for (const [name, probs] of rel) for (const t of THRESHOLDS) md.push(`| ${name} | ${t} | ${confusionCells(confusion(withRejected(atThreshold(probs, t)), ref))} |`);
-    md.push('');
-  }
-
-  const restrict = <T,>(m: Map<number, T>, ids: Set<number>) => new Map([...m].filter(([id]) => ids.has(id)));
-  const critRefs: [string, Map<number, Record<AnalysisMode, string[]>>][] = [
-    ['збережений LLM', storedCriteria],
-    ['свіжий L2', llmCrit],
-  ];
-  for (const [refName, ref] of critRefs) {
-    if (!hasCriteria || ref.size === 0) continue;
-    md.push(`## Крок 2 — мінуси/плюси проти: ${refName}`, '', 'Колонки: precision | recall | tp/fp/fn (пари оголошення×критерій, лише оголошення з обох боків).', '');
-    md.push('| Варіант | Поріг | P | R | tp/fp/fn |', '|---|---|---|---|---|');
-    if (ref !== llmCrit && llmCrit.size) {
-      const ids = new Set([...llmCrit.keys()].filter((id) => ref.has(id)));
-      md.push(`| L2 свіжий LLM | — | ${setAgreement(pairKeys(restrict(llmCrit, ids)), pairKeys(restrict(ref, ids)))} |`);
-    }
-    for (const [name, results] of crit) {
-      const ids = new Set([...results.keys()].filter((id) => ref.has(id)));
-      for (const t of THRESHOLDS) {
-        const pred = new Map([...results].filter(([id]) => ids.has(id)).map(([id, r]) => [id, criteriaAbove(r, criteria, t)]));
-        md.push(`| ${name} | ${t} | ${setAgreement(pairKeys(pred), pairKeys(restrict(ref, ids)))} |`);
-      }
-    }
-    md.push('');
-  }
+  const md = renderReport({
+    createdAt: new Date().toISOString(),
+    search: sample.search,
+    target,
+    aliases,
+    jevAliasCount: jevAliases.length,
+    sampleSize: rows.length,
+    candidates: cands.length,
+    uniqueStates: new Set(cands.map((c) => JSON.stringify(listingState(c, MATCHING_DESC_SLICE)))).size,
+    gold,
+    llmStored,
+    storedCriteria,
+    criteria,
+    hasCriteria,
+    relThreshold,
+    costs,
+    rejectedIds: rejected.map((r) => r.id),
+    llmRel,
+    rel,
+    llmCrit,
+    crit,
+  });
 
   mkdirSync(outDir, { recursive: true });
   const raw = {
@@ -497,9 +401,9 @@ async function main(): Promise<void> {
     costs,
   };
   writeFileSync(join(outDir, 'raw.json'), JSON.stringify(raw, null, 2));
-  writeFileSync(join(outDir, 'report.md'), md.join('\n'));
+  writeFileSync(join(outDir, 'report.md'), md);
   writeFileSync(join(outDir, 'disputes.md'), buildDisputes(rows, rel.get('A1s'), llmRel, crit.get('A2'), llmCrit, llmCritDone, criteria));
-  console.log(md.join('\n'));
+  console.log(md);
   console.log(`\nЗвіт: ${join(outDir, 'report.md')}`);
 }
 

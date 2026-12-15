@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/db.js';
 import { createSearch, resetDb } from '../test/db.js';
 import type { CriteriaConfig, CriterionGroup } from '../types.js';
+import { getSearchAnalysisRow } from '../db/repos/analysis.js';
 import {
   applyCriteriaBody,
-  getEffectiveCriteria,
   mergeBaseCriteria,
   parseBaseDisabled,
+  resolveEffectiveCriteria,
   retainAbsorbedOwn,
   stripBaseCriteria,
 } from './baseCriteria.js';
@@ -144,8 +145,9 @@ describe('parseBaseDisabled', () => {
   });
 });
 
-describe('getEffectiveCriteria', () => {
+describe('resolveEffectiveCriteria (рядок пошуку з БД)', () => {
   beforeEach(resetDb);
+  const getEffectiveCriteria = async (id: number) => resolveEffectiveCriteria((await getSearchAnalysisRow(id))!);
 
   async function seedTree(): Promise<void> {
     await db.batch(

@@ -5,13 +5,17 @@ import { toaster } from '../../components/ui/toaster';
 import { showErrorToast } from '../../utils/toast';
 import { sortAlpha } from '../../utils/sort';
 import { parseBullets } from '../../utils/localFilters';
+import { toggleInSet } from '../../utils/array';
 import {
   absorbIncoming,
   categoriesFirst,
   countListingsWithAny,
+  detachGroupAlias,
   groupKeys,
+  matchesCriterionFilter,
   orphanPhrases,
   phraseKey,
+  toggleGroupEnabled,
 } from '../../utils/criteria';
 import { useCriteriaGeneration } from './useCriteriaGeneration';
 import type { AnalysisMode, CriteriaMerge, CriterionGroup, GroupSuggestion } from '../../types';
@@ -99,8 +103,7 @@ export function useCriteriaManager(searchId: number, initialMode: AnalysisMode) 
       count: countListingsWithAny(listingKeys, [phraseKey(name)]),
     }));
     const q = phraseKey(filter);
-    const matches = (r: CriterionRowData) =>
-      !q || [r.name, ...(r.group?.aliases ?? [])].some((s) => phraseKey(s).includes(q));
+    const matches = (r: CriterionRowData) => matchesCriterionFilter({ name: r.name, aliases: r.group?.aliases ?? [] }, q);
     return {
       categories: categories.filter(matches),
       singles: singles.filter(matches),
@@ -116,12 +119,7 @@ export function useCriteriaManager(searchId: number, initialMode: AnalysisMode) 
   }
 
   function toggleSelected(name: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
+    setSelected((prev) => toggleInSet(prev, name));
   }
 
   async function saveGroups(next: CriterionGroup[]) {
@@ -146,17 +144,13 @@ export function useCriteriaManager(searchId: number, initialMode: AnalysisMode) 
   });
 
   function toggleEnabled(name: string) {
-    void saveGroups(groups.map((g) => (g.name === name ? { ...g, enabled: !g.enabled } : g))).catch(() => {});
+    void saveGroups(toggleGroupEnabled(groups, name)).catch(() => {});
   }
 
   /** Вийняти синонім з категорії — стає окремою категорією з тією ж позначкою «в аналізі». */
   function detachAlias(name: string, alias: string) {
-    const next = groups.flatMap((g) =>
-      g.name === name && !g.base
-        ? [{ ...g, aliases: g.aliases.filter((a) => a !== alias) }, { name: alias, aliases: [], enabled: g.enabled }]
-        : [g],
-    );
-    void saveGroups(next).catch(() => {});
+    // Базовий пункт змінюється лише у вікні «Базові плюси й мінуси» — його не чіпаємо.
+    void saveGroups(detachGroupAlias(groups, name, alias, (g) => !!g.base)).catch(() => {});
   }
 
   /** Ключі формулювань обраних рядків (назви + синоніми категорій, пункти «лише в оголошеннях»). */

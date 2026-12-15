@@ -2,6 +2,7 @@ import { Box, Checkbox, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { useEffect, useState } from 'react';
 import { LuInfo, LuX } from 'react-icons/lu';
 import { Tooltip } from '../../ui/tooltip';
+import { SEARCH_INPUT_DEBOUNCE_MS } from '../../../constants';
 
 export interface SearchScope {
   inTitle: boolean;
@@ -26,11 +27,12 @@ function buildPlaceholder(scope: SearchScope): string {
 export function SearchInput({ value, onChange, scope, onScopeChange }: Props) {
   const [inputValue, setInputValue] = useState(value);
 
-  // Дебаунс 500 мс
+  // Таймер перезапускає лише новий текст: onChange батько створює заново щорендеру — з ним у залежностях
+  // дебаунс скидався б без набору.
   useEffect(() => {
-    const timer = setTimeout(() => onChange(inputValue), 500);
+    const timer = setTimeout(() => onChange(inputValue), SEARCH_INPUT_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [inputValue]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inputValue]);
 
   // Синхронізація при зовнішньому скиданні
   useEffect(() => {

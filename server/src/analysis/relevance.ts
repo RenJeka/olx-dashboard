@@ -2,12 +2,12 @@
 // цільовий товар (а не аксесуар/запчастину/згадку сумісності). Самодостатній модуль
 // за зразком aiPicks.ts: промпти тримаються тут, числа — з constants.ts, без PII продавця.
 import type { RelevanceItem, RelevanceResponse } from '../types.js';
-import { AUTO_CHUNK_SIZE, DEFAULT_MODEL, RELEVANCE_PROXIMITY_WINDOW } from './constants.js';
+import { AUTO_CHUNK_SIZE, RELEVANCE_PROXIMITY_WINDOW } from './constants.js';
 import { hasApiKey } from './config.js';
-import { chat } from './openrouter.js';
+import { ask } from './llm.js';
 import { buildChunkListings, type PromptListing } from './prompts.js';
-import { chunk } from './promptData.js';
-import { normalizeForMatch, stripHtml } from './text.js';
+import { runBatched } from '../utils.js';
+import { normalizeForMatch, parseParams, stripHtml } from './text.js';
 import {
   FORBID_RESEARCH,
   fallbackBlock,
@@ -16,19 +16,7 @@ import {
   packageContents,
   resultLine,
 } from './manualZip.js';
-import { errorMessage } from '../errors.js';
-
-/** Знімає ```json … ``` обгортку й вирізає перший JSON-обʼєкт/масив (для ручних вставок). */
-function extractJson(text: string): string {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const stripped = fenced ? (fenced[1] as string).trim() : trimmed;
-  const first = stripped.search(/[[{]/);
-  if (first === -1) return stripped;
-  const last = Math.max(stripped.lastIndexOf(']'), stripped.lastIndexOf('}'));
-  if (last <= first) return stripped;
-  return stripped.slice(first, last + 1);
-}
+import { extractJson, unwrapList } from './json.js';
 
 /** Спільні правила класифікації (інлайн-промпт + ZIP-інструкція). */
 function relevanceRules(target: string, aliases: string[] = []): string {
@@ -143,11 +131,7 @@ export function parseRelevanceResponse(raw: string, validIds: number[]): Relevan
     throw new Error(`Не вдалось розпарсити відповідь AI: ${raw.slice(0, 200)}`);
   }
 
-  const arr: unknown[] = Array.isArray(parsed)
-    ? parsed
-    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { results?: unknown }).results)
-      ? (parsed as { results: unknown[] }).results
-      : [];
+  const arr = unwrapList(parsed, 'results') ?? [];
 
   const validIdSet = new Set(validIds);
   const seen = new Set<number>();
@@ -170,13 +154,7 @@ export function parseRelevanceResponse(raw: string, validIds: number[]): Relevan
 
 /** params (JSON {key:label}) → значення одним рядком (для пошуку токенів). */
 function paramsText(params: string | null): string {
-  if (!params) return '';
-  try {
-    const obj = JSON.parse(params) as Record<string, string>;
-    return Object.values(obj).filter(Boolean).join(' ');
-  } catch {
-    return '';
-  }
+  return Object.values(parseParams(params) ?? {}).filter(Boolean).join(' ');
 }
 
 /** Текст оголошення для евристики: назва + опис + характеристики, нормалізований. */
@@ -283,19 +261,9 @@ export async function runRelevance(
   }
 
   const { candidates, rejected } = prefilterCandidates(target, listings, aliases);
-  const results: RelevanceItem[] = [...rejected];
-  const errors: string[] = [];
-
-  for (const batch of chunk(candidates, AUTO_CHUNK_SIZE)) {
-    const prompt = buildRelevancePrompt(target, batch, aliases);
-    const validIds = batch.map((l) => l.id);
-    try {
-      const raw = await chat([{ role: 'user', content: prompt }], { model: model ?? DEFAULT_MODEL });
-      results.push(...parseRelevanceResponse(raw, validIds));
-    } catch (err) {
-      errors.push(errorMessage(err));
-    }
-  }
-
-  return { results, errors };
+  const { results, errors } = await runBatched(candidates, AUTO_CHUNK_SIZE, async (batch) => {
+    const raw = await ask(buildRelevancePrompt(target, batch, aliases), { model });
+    return parseRelevanceResponse(raw, batch.map((l) => l.id));
+  });
+  return { results: [...rejected, ...results], errors };
 }

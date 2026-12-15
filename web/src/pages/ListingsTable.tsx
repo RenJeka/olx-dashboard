@@ -70,14 +70,14 @@ export function ListingsTable() {
 
   const rows = useMemo(() => data ?? [], [data]);
 
-  // Авто-показ/приховання колонки ai_rank та скидання сортування при переключенні табу.
+  // Авто-показ/приховання колонки ai_rank та скидання сортування при переключенні табу. Лише statusFilter:
+  // ручне сортування в межах вкладки не перебиваємо.
   useEffect(() => {
     const isAiPicks = statusFilter === 'ai_picks';
     setColumnVisibility((prev) => ({ ...prev, ai_rank: isAiPicks }));
     if (isAiPicks) {
       setSorting([{ id: 'price', desc: false }]);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
   const visibleRows = useMemo(

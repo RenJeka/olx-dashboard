@@ -1,5 +1,6 @@
 import { Badge, Box, HStack, Link, Stack, Text } from '@chakra-ui/react';
 import type { Listing, PickItem } from '../../types';
+import { formatNumber } from '../../utils/format';
 
 interface Props {
   pick: PickItem;
@@ -15,7 +16,7 @@ function rankColor(rank: number): string {
 /** Картка одного AI-обраного оголошення (стиль узгоджено з Box-картками проєкту). */
 export function AiPickCard({ pick, listing }: Props) {
   const title = listing?.title ?? `#${pick.id}`;
-  const price = listing?.price != null ? `${listing.price.toLocaleString('uk-UA')} грн` : '—';
+  const price = listing?.price != null ? `${formatNumber(listing.price)} грн` : '—';
   const city = listing?.city ?? '';
   const pros = listing?.pros ?? '';
   const url = listing?.url ?? null;

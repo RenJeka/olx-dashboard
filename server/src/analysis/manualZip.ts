@@ -33,7 +33,7 @@ export function numberedFile(prefix: string, index: number): string {
 }
 
 /** Єдина назва файлу результату для всіх кроків (агент або скрипт пише сюди). */
-export const OUTPUT_FILE = 'output.json';
+const OUTPUT_FILE = 'output.json';
 
 /**
  * Заголовок «механічна процедура» + єдине змістове завдання кроку.

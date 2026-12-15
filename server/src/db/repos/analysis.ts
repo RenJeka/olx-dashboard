@@ -125,13 +125,6 @@ export function getSearchCriteriaState(searchId: number): Promise<SearchCriteria
   );
 }
 
-/** Рядок пошуку для ефективних критеріїв (власні + базові автокатегорії). */
-export function getSearchCriteriaRow(
-  searchId: number,
-): Promise<{ analysis_criteria: string | null; base_category_id: number | null; base_disabled: string | null } | undefined> {
-  return dbGet('SELECT analysis_criteria, base_category_id, base_disabled FROM searches WHERE id = ?', [searchId]);
-}
-
 export async function getSearchLocalFilters(searchId: number): Promise<string | null | undefined> {
   return (await dbGet<{ local_filters: string | null }>('SELECT local_filters FROM searches WHERE id = ?', [searchId]))
     ?.local_filters;

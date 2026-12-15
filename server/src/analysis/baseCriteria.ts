@@ -4,10 +4,9 @@
  * Вимкнені пошуком базові пункти — `searches.base_disabled` (парс/серіалізація — лише тут).
  */
 import { ancestorIds } from '../categories/tree.js';
-import { getSearchCriteriaRow } from '../db/repos/analysis.js';
 import { listBaseCriteria, listCategoryChainRows } from '../db/repos/categories.js';
 import type { AnalysisMode, CategoryNode, CriteriaConfig, CriterionBase, CriterionGroup } from '../types.js';
-import { cleanCriterion, normalizeGroups, parseCriteriaConfig, phraseKey } from './criteria.js';
+import { cleanCriterion, normalizeGroups, parseCriteriaConfig, phraseKey, phraseKeys, phrasesOf } from './criteria.js';
 
 const MODES: AnalysisMode[] = ['cons', 'pros'];
 
@@ -72,7 +71,7 @@ export function mergeBaseCriteria(own: CriteriaConfig, bases: BaseSet[], disable
     const owner = new Map<string, CriterionGroup>();
 
     const add = (g: CriterionGroup, base: CriterionBase | null) => {
-      const phrases = [g.name, ...g.aliases];
+      const phrases = phrasesOf(g);
       const hit = phrases.map((p) => owner.get(phraseKey(p))).find((x) => x !== undefined);
       if (hit) {
         // Вимкнений власний пункт, поглинутий базовим, вимикає й базовий (наступний PUT перенесе це в base_disabled).
@@ -111,11 +110,6 @@ export function mergeBaseCriteria(own: CriteriaConfig, bases: BaseSet[], disable
     out[mode] = items;
   }
   return out;
-}
-
-/** Назва й синоніми пункту. */
-function phrasesOf(g: CriterionGroup): string[] {
-  return [g.name, ...g.aliases];
 }
 
 /**
@@ -194,7 +188,7 @@ export function retainAbsorbedOwn(
     // Формулювання (phraseKey) базового пункту → чи він увімкнений у пошуку.
     const baseEnabled = new Map<string, boolean>();
     for (const g of inherited[mode]) for (const p of phrasesOf(g)) baseEnabled.set(phraseKey(p), g.enabled);
-    const present = new Set(own[mode].flatMap(phrasesOf).map(phraseKey));
+    const present = phraseKeys(own[mode]);
     const kept: CriterionGroup[] = [];
     for (const g of stored[mode]) {
       if (present.has(phraseKey(g.name))) continue;
@@ -229,13 +223,31 @@ export async function loadCategoryChain(id: number): Promise<CategoryNode[]> {
 }
 
 /** Набори `base_criteria` для вузлів ланцюжка — одним `SELECT … WHERE category_id IN (…)`, порядок ланцюжка. */
-export async function loadBaseSets(chain: CategoryNode[]): Promise<BaseSet[]> {
+async function loadBaseSets(chain: CategoryNode[]): Promise<BaseSet[]> {
   if (chain.length === 0) return [];
   const rows = await listBaseCriteria(chain.map((n) => n.id));
   const byId = new Map(rows.map((r) => [r.category_id, r.criteria]));
   return chain
     .filter((n) => byId.has(n.id))
     .map((n) => ({ categoryId: n.id, label: n.label, config: parseCriteriaConfig(byId.get(n.id)) }));
+}
+
+/**
+ * Набір категорії `id` (`own`, як збережено) і злиті набори її строгих предків (`inherited`, пункти з `base`) —
+ * за готовим ланцюжком (loadCategoryChain); одне читання `base_criteria`.
+ */
+export async function loadOwnAndInherited(
+  chain: CategoryNode[],
+  id: number,
+): Promise<{ own: CriteriaConfig; inherited: CriteriaConfig }> {
+  const sets = await loadBaseSets(chain);
+  const own = sets.find((s) => s.categoryId === id)?.config ?? { cons: [], pros: [] };
+  const inherited = mergeBaseCriteria(
+    { cons: [], pros: [] },
+    sets.filter((s) => s.categoryId !== id),
+    emptyDisabled(),
+  );
+  return { own, inherited };
 }
 
 /**
@@ -259,20 +271,7 @@ export async function resolveEffectiveCriteria(search: SearchCriteriaRow): Promi
   return { config: mergeBaseCriteria(own, bases, parseBaseDisabled(search.base_disabled)), category };
 }
 
-/** Ефективні критерії пошуку за id (пошуку немає → порожньо, `category: null`). */
-export async function getEffectiveCriteria(searchId: number): Promise<EffectiveCriteria> {
-  const search: SearchCriteriaRow | undefined = await getSearchCriteriaRow(searchId);
-  if (!search) return { config: { cons: [], pros: [] }, category: null };
-  return resolveEffectiveCriteria(search);
-}
-
 /** Формулювання (phraseKey) базових пунктів ефективного списку режиму — назви й синоніми. */
 export function baseKeys(config: CriteriaConfig, mode: AnalysisMode): Set<string> {
-  const keys = new Set<string>();
-  for (const g of config[mode]) {
-    if (!g.base) continue;
-    keys.add(phraseKey(g.name));
-    g.aliases.forEach((a) => keys.add(phraseKey(a)));
-  }
-  return keys;
+  return phraseKeys(config[mode].filter((g) => g.base));
 }

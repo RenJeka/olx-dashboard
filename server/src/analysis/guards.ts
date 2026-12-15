@@ -1,7 +1,7 @@
 // Передумови AI-запитів: кожна або повертає перевірене значення, або кидає `HttpError` з готовим текстом
 // (глобальний обробник відповідає `{ error }` з її кодом). Не знають, який крок AI їх викликає.
 import { getSearchAnalysisRow, type SearchRow } from '../db/repos/analysis.js';
-import { BadRequestError, ConflictError, NotFoundError } from '../errors.js';
+import { BadRequestError, ConflictError, NotFoundError, errorMessage } from '../errors.js';
 import type { AnalysisMode } from '../types.js';
 import { hasApiKey } from './config.js';
 import { ANALYSIS_ERRORS, isMode } from './constants.js';
@@ -22,4 +22,13 @@ export function requireApiKey(): void {
 export function requireMode(raw: unknown): AnalysisMode {
   if (!isMode(raw)) throw new BadRequestError(ANALYSIS_ERRORS.BAD_MODE);
   return raw;
+}
+
+/** Розбір вставленої відповіді LLM (ручний режим); помилка розбору → 400 з її текстом. */
+export function requireParsed<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (err) {
+    throw new BadRequestError(errorMessage(err));
+  }
 }

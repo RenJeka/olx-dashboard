@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Badge, Box, HStack, IconButton, Stack, Text } from '@chakra-ui/react';
-import { LuChevronDown, LuChevronUp } from 'react-icons/lu';
+import { Badge, Box, HStack, Stack, Text } from '@chakra-ui/react';
 import { SearchRowMenu } from './SearchRowMenu';
-import { SearchDeleteDialog } from './SearchDeleteDialog';
+import { MoveButtons } from './MoveButtons';
+import { ConfirmDeleteDialog } from '../ConfirmDeleteDialog';
 import { SearchFiltersDrawer } from './SearchFiltersDrawer';
 import { CriteriaManagerDialog } from '../analysis/criteria/CriteriaManagerDialog';
 import { SearchVariantsDialog } from './SearchVariantsDialog';
 import { SearchEditDialog } from './SearchEditDialog';
 import { Tooltip } from '../ui/tooltip';
-import { useAssignSearchToProject, useProjects, useUpdateSearchSynonyms } from '../../api';
-import { toaster } from '../ui/toaster';
+import { usePatchSearch, useProjects } from '../../api';
+import { showErrorToast } from '../../utils/toast';
 import { useSearchRowActions } from '../../hooks/useSearchRowActions';
 import { formatPriceRange, parsePriceRange } from '../../utils/format';
 import { hasActiveLocalFilters } from '../../utils/localFilters';
@@ -33,22 +33,17 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
   const [criteriaOpen, setCriteriaOpen] = useState(false);
   const [variantsOpen, setVariantsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const updateSynonyms = useUpdateSearchSynonyms();
+  const updateSynonyms = usePatchSearch();
   const { data: projects } = useProjects();
-  const assignProject = useAssignSearchToProject();
+  const assignProject = usePatchSearch();
   const { isArchived, deleteSearch, reorderSearch, handleArchiveToggle, handleDelete, handleMove } =
     useSearchRowActions(search);
 
   function handleAssignProject(projectId: number | null) {
     assignProject.mutate(
-      { searchId: search.id, projectId },
+      { searchId: search.id, patch: { project_id: projectId } },
       {
-        onError: (err) =>
-          toaster.create({
-            type: 'error',
-            title: 'Не вдалося перемістити пошук',
-            description: err instanceof Error ? err.message : String(err),
-          }),
+        onError: (err) => showErrorToast('Не вдалося перемістити пошук', err),
       },
     );
   }
@@ -132,36 +127,7 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
           )}
         </Box>
         {!isArchived && (
-          <>
-            <Tooltip content="Пересунути вгору">
-              <IconButton
-                aria-label="Пересунути вгору"
-                size="2xs"
-                variant="ghost"
-                disabled={isFirst || reorderSearch.isPending}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleMove('up');
-                }}
-              >
-                <LuChevronUp />
-              </IconButton>
-            </Tooltip>
-            <Tooltip content="Пересунути вниз">
-              <IconButton
-                aria-label="Пересунути вниз"
-                size="2xs"
-                variant="ghost"
-                disabled={isLast || reorderSearch.isPending}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleMove('down');
-                }}
-              >
-                <LuChevronDown />
-              </IconButton>
-            </Tooltip>
-          </>
+          <MoveButtons isFirst={isFirst} isLast={isLast} isPending={reorderSearch.isPending} onMove={handleMove} />
         )}
         <SearchRowMenu
           isArchived={isArchived}
@@ -186,12 +152,13 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
         onOpenChange={setVariantsOpen}
         query={search.query}
         value={synonyms}
-        onChange={(next) => updateSynonyms.mutate({ searchId: search.id, querySynonyms: next })}
+        onChange={(next) => updateSynonyms.mutate({ searchId: search.id, patch: { query_synonyms: next } })}
       />
-      <SearchDeleteDialog
+      <ConfirmDeleteDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        searchName={search.name}
+        title={`Видалити пошук «${search.name}»?`}
+        description="Усі збережені оголошення та історія цін для цього пошуку також будуть видалені безповоротно."
         isPending={deleteSearch.isPending}
         onConfirm={confirmDelete}
       />

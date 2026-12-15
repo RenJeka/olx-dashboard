@@ -1,15 +1,14 @@
 import { Badge, Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
 import { LuChartNoAxesCombined, LuLayers, LuRefreshCw, LuStethoscope } from 'react-icons/lu';
 import { DEEP_SCAN_MAX_PAGES, VERIFY_PROBE_AVAILABLE } from '../../../constants';
+import type { DeepScanEstimate } from '../../../utils/scanRun';
+import type { ScanKind } from '../../../types';
 
 interface Props {
   isScanning: boolean;
-  scanKind: 'normal' | 'deep' | 'verify' | 'analyze' | null;
+  scanKind: ScanKind | null;
   verifyCandidates: number;
-  willSplit: boolean;
-  deepScanBuckets: number;
-  deepScanRequests: number;
-  deepScanMinutes: number;
+  deepScan: DeepScanEstimate;
   onRunQuickScan: () => void;
   onStartDeepScan: () => void;
   onRunVerifyPass: () => void;
@@ -21,10 +20,7 @@ export function ActionPanelButtons({
   isScanning,
   scanKind,
   verifyCandidates,
-  willSplit,
-  deepScanBuckets,
-  deepScanRequests,
-  deepScanMinutes,
+  deepScan,
   onRunQuickScan,
   onStartDeepScan,
   onRunVerifyPass,
@@ -160,8 +156,8 @@ export function ActionPanelButtons({
               </Badge>
             </HStack>
             <Text textStyle="xs" color="fg.muted" whiteSpace="normal">
-              {willSplit
-                ? `Проходить всю видачу OLX вглиб із авто-розбиттям на ~${deepScanBuckets} цінових діапазони (~${deepScanRequests} запитів) для повного покриття.`
+              {deepScan.willSplit
+                ? `Проходить всю видачу OLX вглиб із авто-розбиттям на ~${deepScan.deepScanBuckets} цінових діапазони (~${deepScan.deepScanRequests} запитів) для повного покриття.`
                 : `Проходить всю видачу OLX вглиб (до ${DEEP_SCAN_MAX_PAGES} запитів) для наповнення бази з нуля.`}
             </Text>
           </Stack>

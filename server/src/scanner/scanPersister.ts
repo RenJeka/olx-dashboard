@@ -1,4 +1,4 @@
-import { upsertListings } from '../scraper/normalizer.js';
+import { upsertListings } from './listingWrites.js';
 import { logError } from '../logger.js';
 import type { RawListing, ScanResult } from '../types.js';
 

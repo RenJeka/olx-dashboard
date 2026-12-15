@@ -1,5 +1,6 @@
 import { Box, SimpleGrid, Text } from '@chakra-ui/react';
 import type { SearchStats } from '../../../types';
+import { formatNumber } from '../../../utils/format';
 
 interface Props {
   visibleTotal?: number | null;
@@ -13,19 +14,19 @@ export function ActionPanelStats({ visibleTotal, stats }: Props) {
       <Box p={3} bg="bg.muted" rounded="lg" borderWidth="1px" borderColor="border.subtle" textAlign="center">
         <Text textStyle="xs" color="fg.muted" fontWeight="semibold">На OLX</Text>
         <Text textStyle="xl" fontWeight="bold" mt={1}>
-          {visibleTotal != null ? visibleTotal.toLocaleString('uk-UA') : '—'}
+          {visibleTotal != null ? formatNumber(visibleTotal) : '—'}
         </Text>
       </Box>
       <Box p={3} bg="bg.muted" rounded="lg" borderWidth="1px" borderColor="border.subtle" textAlign="center">
         <Text textStyle="xs" color="fg.muted" fontWeight="semibold">У базі</Text>
         <Text textStyle="xl" fontWeight="bold" mt={1} color="accent.fg">
-          {(stats?.in_db ?? 0).toLocaleString('uk-UA')}
+          {formatNumber(stats?.in_db ?? 0)}
         </Text>
       </Box>
       <Box p={3} bg="bg.muted" rounded="lg" borderWidth="1px" borderColor="border.subtle" textAlign="center">
         <Text textStyle="xs" color="fg.muted" fontWeight="semibold">Зниклі/Старі</Text>
         <Text textStyle="xl" fontWeight="bold" mt={1} color="warning.fg">
-          {(stats?.stale_count ?? 0).toLocaleString('uk-UA')}
+          {formatNumber(stats?.stale_count ?? 0)}
         </Text>
       </Box>
     </SimpleGrid>

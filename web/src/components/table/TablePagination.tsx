@@ -2,6 +2,7 @@ import { ButtonGroup, HStack, IconButton, NativeSelect, Pagination, Text } from 
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import type { Table as ReactTable } from '@tanstack/react-table';
 import type { Listing } from '../../types';
+import { formatNumber } from '../../utils/format';
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200] as const;
 
@@ -58,7 +59,7 @@ export function TablePagination({ table }: TablePaginationProps) {
         <HStack gap={3}>
           <Pagination.PageText
             format={({ pageRange, count }) =>
-              `${pageRange.start + 1}–${pageRange.end} з ${count.toLocaleString('uk-UA')}`
+              `${pageRange.start + 1}–${pageRange.end} з ${formatNumber(count)}`
             }
           />
           <ButtonGroup size="sm" variant="ghost" attached>

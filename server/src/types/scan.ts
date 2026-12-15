@@ -38,29 +38,6 @@ export interface ScanResult {
   stopped?: boolean;
 }
 
-/** Останній запис scan_runs для пошуку — для ендпойнту прогресу глибокого скану. */
-export interface ScanStatus {
-  id: number;
-  started_at: string;
-  finished_at: string | null;
-  found: number | null;
-  new_count: number | null;
-  /** Сирих оголошень до дедупу між синонімами (NULL для старих сканів). */
-  raw_found: number | null;
-  error: string | null;
-  requests_done: number | null;
-  requests_total: number | null;
-  fetch_method: string | null;
-  /** normal | deep | verify. */
-  kind: string | null;
-  /** Людиномовний поточний етап (docs/plans/old/scan-progress-detail.md), напр. «Синонім «X» (2/4)». */
-  stage: string | null;
-  /** Позиція в підпослідовності (1-based): варіант синоніма / ціновий бакет / фаза verify. */
-  sub_done: number | null;
-  /** Загальна кількість підпослідовності — керує сегментованою смугою прогресу. */
-  sub_total: number | null;
-}
-
 /** Останній рядок scan_runs — частина відповіді GET /api/searches/:id/stats. */
 export interface LastScanInfo {
   kind: string;

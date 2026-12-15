@@ -3,7 +3,10 @@ import { Accordion, HStack, IconButton } from '@chakra-ui/react';
 import { LuArchive, LuFolderPlus, LuListChecks, LuPlus } from 'react-icons/lu';
 import { SearchGroupAccordionItem } from './SearchGroupAccordionItem';
 import { ProjectAccordionItem } from './ProjectAccordionItem';
-import { ProjectCreateDialog } from './ProjectCreateDialog';
+import { ProjectNameDialog } from './ProjectNameDialog';
+import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
+import { useCreateProject } from '../../api';
 import { Tooltip } from '../ui/tooltip';
 import { useSettingsStore } from '../../stores/settingsStore';
 import type { Project, Search } from '../../types';
@@ -17,6 +20,12 @@ interface Props {
   onSelect: (id: number) => void;
   onDeleted: (id: number) => void;
   onNewSearch: () => void;
+}
+
+/** Значення секції акордеона, де показано пошук: архів, його проєкт або «Без проєкту». */
+function accordionGroupOf(search: Search): string {
+  if (search.archived === 1) return 'archive';
+  return search.project_id != null ? `project-${search.project_id}` : 'ungrouped';
 }
 
 /**
@@ -34,6 +43,17 @@ export function SearchesPanel({
   onNewSearch,
 }: Props) {
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
+  const createProject = useCreateProject();
+
+  function handleCreateProject(name: string) {
+    createProject.mutate(name, {
+      onSuccess: () => {
+        setCreateProjectOpen(false);
+        toaster.create({ type: 'success', title: 'Проєкт створено', description: name });
+      },
+      onError: (err) => showErrorToast('Помилка створення', err),
+    });
+  }
   
   const expandedGroups = useSettingsStore((s) => s.expandedSearchGroups);
   const setExpandedGroups = useSettingsStore((s) => s.setExpandedSearchGroups);
@@ -54,28 +74,19 @@ export function SearchesPanel({
     return map;
   }, [activeSearches]);
 
+  const selectedSearch = useMemo(
+    () =>
+      selectedId == null
+        ? undefined
+        : (activeSearches.find((s) => s.id === selectedId) ?? archivedSearches.find((s) => s.id === selectedId)),
+    [selectedId, activeSearches, archivedSearches],
+  );
+
+  // За замовчуванням (до першої взаємодії) розгортаємо ТІЛЬКИ групу вибраного пошуку.
   const accordionValue = useMemo(() => {
     if (expandedGroups !== null) return expandedGroups;
-    
-    // За замовчуванням (до першої взаємодії) розгортаємо ТІЛЬКИ той проєкт, до якого належить вибраний пошук.
-    if (selectedId != null) {
-      const selectedSearch =
-        activeSearches.find((s) => s.id === selectedId) ||
-        archivedSearches.find((s) => s.id === selectedId);
-
-      if (selectedSearch) {
-        return [
-          selectedSearch.archived === 1
-            ? 'archive'
-            : selectedSearch.project_id != null
-              ? `project-${selectedSearch.project_id}`
-              : 'ungrouped'
-        ];
-      }
-    }
-    
-    return [];
-  }, [expandedGroups, selectedId, activeSearches, archivedSearches]);
+    return selectedSearch ? [accordionGroupOf(selectedSearch)] : [];
+  }, [expandedGroups, selectedSearch]);
 
   // Авто-розгортання групи обраного пошуку — ТІЛЬКИ коли selectedId реально змінився (вибрано
   // інший пошук у згорнутій групі). Без цієї перевірки на «зміну» ефект спрацьовував би й після
@@ -89,22 +100,13 @@ export function SearchesPanel({
     // Поки взаємодії не було (expandedGroups === null), групу обраного й так показує accordionValue.
     if (expandedGroups === null) return;
 
-    const selectedSearch =
-      activeSearches.find((s) => s.id === selectedId) ||
-      archivedSearches.find((s) => s.id === selectedId);
     if (!selectedSearch) return;
 
-    const groupValue =
-      selectedSearch.archived === 1
-        ? 'archive'
-        : selectedSearch.project_id != null
-          ? `project-${selectedSearch.project_id}`
-          : 'ungrouped';
-
+    const groupValue = accordionGroupOf(selectedSearch);
     if (!expandedGroups.includes(groupValue)) {
       setExpandedGroups([...expandedGroups, groupValue]);
     }
-  }, [selectedId, expandedGroups, activeSearches, archivedSearches, setExpandedGroups]);
+  }, [selectedId, selectedSearch, expandedGroups, setExpandedGroups]);
 
   return (
     <>
@@ -183,7 +185,20 @@ export function SearchesPanel({
         )}
       </Accordion.Root>
 
-      <ProjectCreateDialog open={createProjectOpen} onOpenChange={setCreateProjectOpen} />
+      <ProjectNameDialog
+        open={createProjectOpen}
+        onOpenChange={setCreateProjectOpen}
+        title="Новий проєкт"
+        initialName=""
+        placeholder="напр. Телефони"
+        submitLabel={
+          <>
+            <LuPlus /> Створити
+          </>
+        }
+        isPending={createProject.isPending}
+        onSubmit={handleCreateProject}
+      />
     </>
   );
 }

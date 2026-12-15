@@ -98,7 +98,7 @@ npm run typecheck               # tsc --noEmit для server і web
 npm test                        # Vitest: server (тимчасова БД) + web (чисті функції)
 npm run test:changed            # лише тести змінених файлів (-- origin/main — відносно гілки); під час роботи
 npm run check                   # typecheck + test + docs:check + skills:check + layers:check — перед комітом
-npm run layers:check            # напрям залежностей між шарами server/src (поки звіт; --strict — блокує)
+npm run layers:check            # напрям залежностей між шарами server/src (блокує; -- --report — лише звіт)
 npm run skills:sync             # перегенерувати обгортки скілів після зміни skills/
 ```
 
@@ -127,8 +127,9 @@ smoke API / UI за `docs/development.md` (драбина перевірок, De
 - Без `any` у доменних типах (scraper/db/logic). Доменні типи — `server/src/types/` (реекспорт — `types.ts`),
   фронтенду — `web/src/types/`; DTO між беком і фронтом дублюються (без build-зчеплень).
 - **Шари сервера:** `routes/` — лише HTTP (без SQL; помилки — `HttpError` з `server/src/errors.ts`) → `services/` і
-  доменні модулі → `db/repos/` — єдине місце SQL. Напрям перевіряє `npm run layers:check`; сканер і скрейпер ще
-  пишуть SQL самі (фази 5–6 [плану](docs/plans/refactor-clean-architecture.md)) — новий SQL туди не додавати.
+  доменні модулі → `db/repos/` — єдине місце SQL; `scraper/` — лише OLX і чиста логіка (без БД і без `analysis/`).
+  Напрям перевіряє `npm run layers:check` — порушення валить `npm run check` і CI
+  ([план](docs/plans/refactor-clean-architecture.md)).
 - **Модулі й конфігурація:** спільна механіка не знає про викликача, рішення «що саме» — у викликача; налаштовувані
   числа й тексти помилок — у `constants.ts` свого шару. Правила й чотири питання — `docs/development.md` §8.
 - Коментарі та UI-текст — українською; код/ідентифікатори — англійською.

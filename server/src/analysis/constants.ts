@@ -9,8 +9,12 @@ export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 /** Заголовки атрибуції OpenRouter (HTTP-Referer / X-Title). */
 export const OPENROUTER_REFERER = 'http://localhost:5173';
 export const OPENROUTER_TITLE = 'OLX Dashboard';
-/** Скільки спроб робить chat() (1 ретрай на невалідному JSON/мережевій помилці). */
+/** Скільки спроб робить chat() (1 ретрай на мережевій помилці, таймауті, 5xx/408/429, порожній відповіді). */
 export const OPENROUTER_MAX_ATTEMPTS = 2;
+/** Таймаут одного запиту chat-completions (великий промпт matching відповідає десятки секунд). */
+export const OPENROUTER_TIMEOUT_MS = 120_000;
+/** Коди 4xx, після яких запит варто повторити (решта 4xx — помилка запиту/ключа/балансу, повтор не допоможе). */
+export const OPENROUTER_RETRYABLE_4XX: readonly number[] = [408, 429];
 /** Обрізання тексту HTTP-помилки OpenRouter у повідомленні. */
 export const OPENROUTER_ERROR_DETAIL_MAX_CHARS = 300;
 /** Примус JSON-відповіді. */
@@ -71,6 +75,12 @@ export const PICK_TOP_N = 30;
 export const MANUAL_PICKS_ZIP_CHUNK_SIZE = 50;
 /** AI Вибір (ручний ZIP): скільки номінантів максимум LLM лишає з одного чанку (етап 1 map-reduce). */
 export const PICKS_NOMINEES_PER_CHUNK = 10;
+/** AI Вибір: скільки характеристик (params) кандидата йде в промпт. */
+export const PICK_MAX_PARAMS = 8;
+/** AI Вибір: обрізка опису кандидата в промпті (символів, далі «…»). */
+export const PICK_MAX_DESC_CHARS = 1200;
+/** AI Вибір: обрізка плюсів кандидата в промпті (символів, далі «…»). */
+export const PICK_MAX_PROS_CHARS = 400;
 
 // ── Семпл / промпт ────────────────────────────────────────────────────────────
 /** Обрізання опису у промпті генерації критеріїв. */
@@ -89,8 +99,6 @@ export const SAMPLE_SIGNAL_TOKEN_WEIGHT = 300;
 export const EVIDENCE_MIN_LENGTH = 3;
 
 // ── Запис / формат / експорт ───────────────────────────────────────────────────
-/** Префікс пункту у TEXT-полях pros/cons. */
-export const BULLET_PREFIX = '• ';
 /** Джерело аналізу (listings.analysis_source). */
 export const ANALYSIS_SOURCE = { API: 'api', IMPORT: 'import' } as const;
 /** Позначка моделі для ручного імпорту (listings.analysis_model). */
@@ -98,6 +106,7 @@ export const MANUAL_MODEL = 'manual';
 /** Відступ JSON-експорту превʼю. */
 export const JSON_EXPORT_INDENT = 2;
 export const MIME_JSON = 'application/json';
+export const MIME_ZIP = 'application/zip';
 export const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /** Ширини колонок Excel-експорту превʼю. */
 export const PREVIEW_XLSX_WIDTHS = { title: 40, description: 60, criteria: 40 } as const;
@@ -165,4 +174,6 @@ export const ANALYSIS_ERRORS = {
   BASE_ITEM_INHERITED: 'Пункт успадковано від батьківської категорії — змінюйте його там',
   /** Remap набору категорії: формулювання немає серед власних пунктів набору. */
   BASE_ITEM_UNKNOWN: 'Пункту немає у власному наборі категорії',
+  /** Набір категорії: категорії немає в дереві `olx_categories`. */
+  CATEGORY_NOT_FOUND: 'Категорію не знайдено',
 } as const;

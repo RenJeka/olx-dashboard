@@ -14,8 +14,8 @@ vi.mock('../analysis/openrouter.js', () => ({ chat: chatMock }));
 
 import { criteriaRoutes } from './analysis/criteria.js';
 import { ANALYSIS_ERRORS } from '../analysis/constants.js';
-import { CATEGORY_NOT_FOUND } from '../analysis/criteriaRemap.js';
 import { ALREADY_RUNNING, categoriesRoutes, SCAN_RUNNING } from './categories.js';
+const { CATEGORY_NOT_FOUND } = ANALYSIS_ERRORS;
 
 describe('POST /api/categories/collect', () => {
   it('повертає результат; паралельний виклик → 409; після завершення прапорець знято', async () => {

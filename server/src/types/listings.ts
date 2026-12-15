@@ -111,3 +111,78 @@ export interface ListingRow {
   ai_relevant_at: string | null;
   ai_relevant_source: string | null;
 }
+
+/**
+ * Наявні поля рядка listings перед upsert скану: для злиття COALESCE (filtered_out) і діфу «чи реально щось
+ * змінилось» (scraper/normalizer.ts → planListingWrites; читає db/repos/listings.ts → loadExistingByOlxId).
+ */
+export interface ExistingListingFields {
+  title: string | null;
+  url: string | null;
+  price: number | null;
+  currency: string | null;
+  city: string | null;
+  district: string | null;
+  seller_type: string | null;
+  params: string | null;
+  category_id: number | null;
+  category_type: string | null;
+  photo_url: string | null;
+  photo_urls: string | null;
+  description: string | null;
+  seller_name: string | null;
+  contact_name: string | null;
+  olx_status: string | null;
+  posted_at: string | null;
+  last_refresh_at: string | null;
+  status: string;
+  status_source: string;
+  filtered_out: number;
+  pros: string | null;
+  cons: string | null;
+}
+
+/** Іменовані параметри UPSERT одного оголошення (db/repos/listings.ts → writeScannedListings). */
+export interface ListingUpsertArgs {
+  olx_id: number;
+  search_id: number;
+  title: string | null;
+  url: string | null;
+  price: number | null;
+  currency: string;
+  city: string | null;
+  district: string | null;
+  seller_type: string | null;
+  params: string | null;
+  category_id: number | null;
+  category_type: string | null;
+  photo_url: string | null;
+  photo_urls: string | null;
+  description: string | null;
+  seller_name: string | null;
+  contact_name: string | null;
+  olx_status: string | null;
+  posted_at: string | null;
+  last_refresh_at: string | null;
+  /** 1 — дані з GraphQL (структуровані поля), 0 — HTML-fallback. */
+  is_graphql: number;
+  olx_status_inactive: number;
+  status_note: string;
+  filtered_out: number;
+}
+
+/** Кандидат вікна покриття: рядок пошуку, відсутній у видачі скану (scraper/statusEngine.ts). */
+export interface CoverageCandidate {
+  id: number;
+  miss_count: number;
+  status: string;
+  status_source: string;
+  note: string | null;
+}
+
+/** Рішення вікна покриття для одного рядка: новий miss_count; `disableNote` — note з маркером, якщо вимикається. */
+export interface CoverageMiss {
+  id: number;
+  missCount: number;
+  disableNote: string | null;
+}

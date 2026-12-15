@@ -1,19 +1,13 @@
 import { useState } from 'react';
 import { Accordion, Badge, HStack, IconButton, Menu, Portal, Stack, Text } from '@chakra-ui/react';
-import {
-  LuChevronDown,
-  LuChevronUp,
-  LuEllipsisVertical,
-  LuFolder,
-  LuPencil,
-  LuTrash2,
-} from 'react-icons/lu';
+import { LuEllipsisVertical, LuFolder, LuPencil, LuTrash2 } from 'react-icons/lu';
 import { SearchRow } from './SearchRow';
-import { ProjectEditDialog } from './ProjectEditDialog';
-import { ProjectDeleteDialog } from './ProjectDeleteDialog';
-import { Tooltip } from '../ui/tooltip';
-import { useDeleteProject, useReorderProjects } from '../../api';
+import { MoveButtons } from './MoveButtons';
+import { ProjectNameDialog } from './ProjectNameDialog';
+import { ConfirmDeleteDialog } from '../ConfirmDeleteDialog';
+import { useDeleteProject, useReorderProjects, useUpdateProject } from '../../api';
 import { toaster } from '../ui/toaster';
+import { showErrorToast } from '../../utils/toast';
 import type { Project, Search } from '../../types';
 
 interface Props {
@@ -38,11 +32,25 @@ export function ProjectAccordionItem({
 }: Props) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
   const reorderProject = useReorderProjects();
 
   function handleMove(direction: 'up' | 'down') {
     reorderProject.mutate({ projectId: project.id, direction });
+  }
+
+  function rename(name: string) {
+    updateProject.mutate(
+      { projectId: project.id, name },
+      {
+        onSuccess: () => {
+          setEditOpen(false);
+          toaster.create({ type: 'success', title: 'Проєкт оновлено', description: name });
+        },
+        onError: (err) => showErrorToast('Помилка оновлення', err),
+      },
+    );
   }
 
   function confirmDelete() {
@@ -51,12 +59,7 @@ export function ProjectAccordionItem({
         setDeleteOpen(false);
         toaster.create({ type: 'success', title: 'Проєкт видалено', description: project.name });
       },
-      onError: (err) =>
-        toaster.create({
-          type: 'error',
-          title: 'Помилка видалення',
-          description: err instanceof Error ? err.message : String(err),
-        }),
+      onError: (err) => showErrorToast('Помилка видалення', err),
     });
   }
 
@@ -83,28 +86,13 @@ export function ProjectAccordionItem({
           <Accordion.ItemIndicator />
         </Accordion.ItemTrigger>
 
-        <Tooltip content="Пересунути вгору">
-          <IconButton
-            aria-label="Пересунути проєкт вгору"
-            size="2xs"
-            variant="ghost"
-            disabled={isFirst || reorderProject.isPending}
-            onClick={() => handleMove('up')}
-          >
-            <LuChevronUp />
-          </IconButton>
-        </Tooltip>
-        <Tooltip content="Пересунути вниз">
-          <IconButton
-            aria-label="Пересунути проєкт вниз"
-            size="2xs"
-            variant="ghost"
-            disabled={isLast || reorderProject.isPending}
-            onClick={() => handleMove('down')}
-          >
-            <LuChevronDown />
-          </IconButton>
-        </Tooltip>
+        <MoveButtons
+          isFirst={isFirst}
+          isLast={isLast}
+          isPending={reorderProject.isPending}
+          onMove={handleMove}
+          subject="проєкт"
+        />
 
         <Menu.Root positioning={{ placement: 'bottom-end' }}>
           <Menu.Trigger asChild>
@@ -155,11 +143,20 @@ export function ProjectAccordionItem({
         </Accordion.ItemBody>
       </Accordion.ItemContent>
 
-      <ProjectEditDialog open={editOpen} onOpenChange={setEditOpen} project={project} />
-      <ProjectDeleteDialog
+      <ProjectNameDialog
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        title="Перейменувати проєкт"
+        initialName={project.name}
+        submitLabel="Зберегти"
+        isPending={updateProject.isPending}
+        onSubmit={rename}
+      />
+      <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        projectName={project.name}
+        title={`Видалити проєкт «${project.name}»?`}
+        description="Пошуки цього проєкту НЕ будуть видалені — вони повернуться до групи «Без проєкту»."
         isPending={deleteProject.isPending}
         onConfirm={confirmDelete}
       />

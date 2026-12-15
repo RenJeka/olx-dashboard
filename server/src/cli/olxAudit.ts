@@ -9,14 +9,10 @@ import {
   type AuditEtalon,
   type AuditRow,
 } from '../scraper/audit.js';
+import { arg, hasFlag } from '../cliArgs.js';
 
 const ETALON_PATH = fileURLToPath(new URL('../scraper/olxAuditEtalon.json', import.meta.url));
 const DEFAULT_QUERY = 'iphone';
-
-function argValue(argv: string[], name: string): string | null {
-  const idx = argv.indexOf(name);
-  return idx === -1 ? null : (argv[idx + 1] ?? null);
-}
 
 function loadEtalon(): AuditEtalon {
   try {
@@ -54,9 +50,8 @@ function printReport(rows: AuditRow[], etalon: AuditEtalon): void {
   }
 }
 
-const argv = process.argv.slice(2);
-const update = argv.includes('--update');
-const query = argValue(argv, '--query') ?? DEFAULT_QUERY;
+const update = hasFlag('update');
+const query = arg('query') ?? DEFAULT_QUERY;
 const etalon = loadEtalon();
 
 try {
