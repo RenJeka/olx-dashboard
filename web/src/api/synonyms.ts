@@ -1,7 +1,5 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { qk } from './keys';
+import { useMutation } from '@tanstack/react-query';
 import { api } from './base';
-import type { Search } from '../types';
 
 /** Готовий промпт генерації синонімів (ручний режим) — stateless, не залежить від searchId. */
 export function fetchSynonymsPrompt(query: string): Promise<{ prompt: string }> {
@@ -30,18 +28,5 @@ export function useImportSynonyms() {
         method: 'POST',
         json: { raw },
       }),
-  });
-}
-
-/** Зберегти синоніми query для існуючого пошуку (PATCH /api/searches/:id). */
-export function useUpdateSearchSynonyms() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ searchId, querySynonyms }: { searchId: number; querySynonyms: string[] }) =>
-      api<Search>(`/api/searches/${searchId}`, {
-        method: 'PATCH',
-        json: { query_synonyms: querySynonyms },
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }

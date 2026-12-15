@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk } from './keys';
 import { api } from './base';
-import type { Project, Search } from '../types';
+import type { Project } from '../types';
 
 export function useProjects() {
   return useQuery({
@@ -56,18 +56,5 @@ export function useReorderProjects() {
         json: { direction },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects() }),
-  });
-}
-
-/** Призначення пошуку до проєкту (або відв'язування при projectId=null). */
-export function useAssignSearchToProject() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ searchId, projectId }: { searchId: number; projectId: number | null }) =>
-      api<Search>(`/api/searches/${searchId}`, {
-        method: 'PATCH',
-        json: { project_id: projectId },
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.searches() }),
   });
 }

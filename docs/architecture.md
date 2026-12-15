@@ -367,7 +367,7 @@ flowchart LR
   `Infinity`, `useAnalysisStatus` — 5 хв) перекривають ці дефолти.
 - `api/*.ts` (реекспорт — `api/index.ts`; fetch-обгортка — `api/base.ts`; ключі кешу — `qk` з `api/keys.ts`, рядкових ключів у хуках немає) — TanStack Query хуки: `useSearches`, `useCreateSearch`,
   `useDeleteSearch`, `useReorderSearches`, `useScan`, `useVerify`, `useScanStatus`,
-  `useSearchStats`, `useListings`, `useUpdateListing`, `useParamKeys`, `useUpdateSearchFilters`.
+  `useSearchStats`, `useListings`, `useUpdateListing`, `useParamKeys`, `usePatchSearch`.
   Легка таблиця (`api/listings.ts`, `docs/plans/old/listings-light-payload.md`): `useListingDetails(id)` —
   повний опис і галерея на вимогу (підказка, діалог опису, `PhotoCell`), `useListingsDetails(searchId, ids)` —
   пакетом порціями по 500 (крок перегляду AI-майстра), `useListingSearch(searchId, query, scope)` — id збігів
@@ -391,8 +391,8 @@ flowchart LR
   (`{cities, sellers}` для дропдаунів Drawer'а, увімкнено лише коли відкрито
   `SearchFiltersDrawer`). `useParamKeys` — закомментовано (заплановано на майбутнє разом з
   UI діапазонів params).
-  `useUpdateSearchFilters()` — `PATCH /api/searches/:id` з `local_filters`, інвалідовує
-  `['searches']` і `['listings', searchId]`, повертає `filtered_out_count`. `useDeleteSearch`
+  `usePatchSearch()` — єдиний `PATCH /api/searches/:id` (редагування, синоніми, архів, проєкт, `local_filters`),
+  інвалідовує `['searches']`; із `local_filters` — ще й `['listings', searchId]` і повертає `filtered_out_count`. `useDeleteSearch`
   інвалідовує `['searches']` і прибирає кеш `['listings', id]`; `useReorderSearches` шле
   `POST /api/searches/:id/move` і інвалідовує `['searches']`.
 - `types/index.ts` — централізований файл з усіма фронтенд-типами: `Listing` (включно з
@@ -525,12 +525,12 @@ flowchart LR
   - `SearchRowMenu.tsx` — 3-dot меню (`Menu.Root`, іконка `LuEllipsisVertical`) — «Редагувати»/
     «Фільтри» (`LuFilter`, відкриває `SearchFiltersDrawer`)/«Варіанти пошуку»/«Перемістити в
     проєкт» (вкладене підменю `Menu.TriggerItem` зі списком проєктів + «Без проєкту»,
-    `useAssignSearchToProject`)/«Архівувати»/«Видалити» (`LuTrash2`, `color="fg.error"`).
+    `usePatchSearch` з `project_id`)/«Архівувати»/«Видалити» (`LuTrash2`, `color="fg.error"`).
   - `SearchDeleteDialog.tsx` — `DialogRoot role="alertdialog"` підтвердження видалення (каскадно
     через `useDeleteSearch`; якщо видалено активний пошук — `onSelect(null)`).
   - `SearchFiltersDrawer.tsx` — Drawer редактора `local_filters`: діапазон цін (`Input` мін/макс),
     місто і продавець — `NativeSelect` (варіанти з `useFilterOptions`) + `Tag.Root` chips з
-    видаленням. «Зберегти» → `useUpdateSearchFilters()` → toast з `filtered_out_count`.
+    видаленням. «Зберегти» → `usePatchSearch()` з `local_filters` → toast з `filtered_out_count`.
     Прев'ю незбережених фільтрів — у пам'яті через `previewHideReason` (`utils/listingVisibility.ts`):
     «Всього» = скільки покаже таблиця (підказка — у базі / приховано нерелевантних / приховано
     фільтрами); число біля категорії в `local-filters/CategoryFilter.tsx` = скільки покаже таблиця,

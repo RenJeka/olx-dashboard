@@ -8,7 +8,7 @@ import { CriteriaManagerDialog } from '../analysis/criteria/CriteriaManagerDialo
 import { SearchVariantsDialog } from './SearchVariantsDialog';
 import { SearchEditDialog } from './SearchEditDialog';
 import { Tooltip } from '../ui/tooltip';
-import { useAssignSearchToProject, useProjects, useUpdateSearchSynonyms } from '../../api';
+import { usePatchSearch, useProjects } from '../../api';
 import { showErrorToast } from '../../utils/toast';
 import { useSearchRowActions } from '../../hooks/useSearchRowActions';
 import { formatPriceRange, parsePriceRange } from '../../utils/format';
@@ -33,15 +33,15 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
   const [criteriaOpen, setCriteriaOpen] = useState(false);
   const [variantsOpen, setVariantsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const updateSynonyms = useUpdateSearchSynonyms();
+  const updateSynonyms = usePatchSearch();
   const { data: projects } = useProjects();
-  const assignProject = useAssignSearchToProject();
+  const assignProject = usePatchSearch();
   const { isArchived, deleteSearch, reorderSearch, handleArchiveToggle, handleDelete, handleMove } =
     useSearchRowActions(search);
 
   function handleAssignProject(projectId: number | null) {
     assignProject.mutate(
-      { searchId: search.id, projectId },
+      { searchId: search.id, patch: { project_id: projectId } },
       {
         onError: (err) => showErrorToast('Не вдалося перемістити пошук', err),
       },
@@ -181,7 +181,7 @@ export function SearchRow({ search, selected, isFirst, isLast, onSelect, onDelet
         onOpenChange={setVariantsOpen}
         query={search.query}
         value={synonyms}
-        onChange={(next) => updateSynonyms.mutate({ searchId: search.id, querySynonyms: next })}
+        onChange={(next) => updateSynonyms.mutate({ searchId: search.id, patch: { query_synonyms: next } })}
       />
       <SearchDeleteDialog
         open={confirmOpen}

@@ -14,7 +14,7 @@ import {
 import { Tooltip } from '../ui/tooltip';
 import { toaster } from '../ui/toaster';
 import { showErrorToast } from '../../utils/toast';
-import { useFilterOptions, useUpdateSearchFilters, useListings } from '../../api';
+import { useFilterOptions, usePatchSearch, useListings } from '../../api';
 import { buildLocalFiltersPayload, withoutCategoryFilter } from '../../utils/localFilters';
 import { parsePriceRange, formatPriceRange } from '../../utils/format';
 import { useLocalFiltersForm } from '../../hooks/useLocalFiltersForm';
@@ -36,7 +36,7 @@ interface Props {
 /** Drawer редактора локальних фільтрів пошуку: ціна / місто / продавець / плюси / мінуси. */
 export function SearchFiltersDrawer({ search, open, onOpenChange }: Props) {
   const { data: filterOptions } = useFilterOptions(search.id, open);
-  const updateFilters = useUpdateSearchFilters();
+  const updateFilters = usePatchSearch();
 
   const {
     state,
@@ -121,7 +121,7 @@ export function SearchFiltersDrawer({ search, open, onOpenChange }: Props) {
     const localFilters = buildLocalFiltersPayload(state);
 
     updateFilters.mutate(
-      { searchId: search.id, local_filters: localFilters },
+      { searchId: search.id, patch: { local_filters: localFilters } },
       {
         onSuccess: (result) =>
           toaster.create({

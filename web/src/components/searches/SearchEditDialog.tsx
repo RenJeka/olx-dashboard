@@ -14,7 +14,7 @@ import {
 import { SearchVariantsDialog } from './SearchVariantsDialog';
 import { toaster } from '../ui/toaster';
 import { showErrorToast } from '../../utils/toast';
-import { useUpdateSearch } from '../../api';
+import { usePatchSearch } from '../../api';
 import { parsePriceRange } from '../../utils/format';
 import { parseSearchSynonyms } from '../../utils/searchSynonyms';
 import { DIALOG_SIZE } from '../../theme';
@@ -28,7 +28,7 @@ interface Props {
 
 /**
  * Діалог редагування пошуку: назва, запит, діапазон цін і синоніми (варіанти пошуку).
- * Дзеркало форми «Новий пошук»; зберігає через PATCH (useUpdateSearch). Контрольований
+ * Дзеркало форми «Новий пошук»; зберігає через PATCH (usePatchSearch). Контрольований
  * (відкриття керує викликач — пункт меню «Редагувати» у SearchRow).
  */
 export function SearchEditDialog({ open, onOpenChange, search }: Props) {
@@ -38,7 +38,7 @@ export function SearchEditDialog({ open, onOpenChange, search }: Props) {
   const [priceTo, setPriceTo] = useState('');
   const [synonyms, setSynonyms] = useState<string[]>([]);
   const [variantsOpen, setVariantsOpen] = useState(false);
-  const updateSearch = useUpdateSearch();
+  const updateSearch = usePatchSearch();
 
   // Префіл при відкритті з поточного пошуку.
   useEffect(() => {
@@ -71,10 +71,7 @@ export function SearchEditDialog({ open, onOpenChange, search }: Props) {
     updateSearch.mutate(
       {
         searchId: search.id,
-        name: name.trim(),
-        query: query.trim(),
-        api_filters: apiFilters,
-        query_synonyms: synonyms,
+        patch: { name: name.trim(), query: query.trim(), api_filters: apiFilters, query_synonyms: synonyms },
       },
       {
         onSuccess: () => {
