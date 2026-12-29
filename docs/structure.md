@@ -377,6 +377,8 @@ olx-dashboard/
             ├── format.ts         # хелпери форматування (ціна, дата/відносний час, чистка HTML-опису, вартість AI — formatAiUsage/sumAiUsage, daysSince — календарні дні від дати)
             ├── scanRun.ts        # isUserAbort(), describeScanResult() (тости скану), estimateDeepScan() (оцінка діапазонів/запитів/хвилин), describeDeepScanConfirm() (текст підтвердження)
             ├── scanToast.ts      # toastScanResult()/toastScanFailure() — тости підсумку й збою скану, перевірки, аналізу
+            ├── toast.ts          # showErrorToast() — error-тост із текстом помилки (обгортка над тостером Chakra)
+            ├── toastOptions.ts   # errorMessage(), errorToastOptions() — чисті параметри error-тосту (id лише коли заданий)
             ├── status.ts         # STATUS_LABELS, STATUS_COLORS (re-export із theme/palette), isMutedStatus()
             ├── listingVisibility.ts # єдиний предикат видимості рядка (passesNoiseFilters/isAiPickCandidate/isListingVisible/previewHideReason) — спільний для таблиці, лічильників вкладок і обсягу AI-аналізу
             ├── aiScope.ts        # єдине джерело обсягу AI (AiScope all/tab/selected/candidates, getScopeIds/Counts, getDefaultScope, buildScopeLabel)
