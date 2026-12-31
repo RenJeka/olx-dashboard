@@ -5,6 +5,7 @@ import { db, dbGet } from '../db/db.js';
 import { createSearch, resetDb } from '../test/db.js';
 import { SERVICE_ERRORS } from '../services/constants.js';
 import { PLAN_TOKEN_REQUIRED, searchesRoutes } from './searches.js';
+import { scanSearchNotFoundMessage } from '../scanner/searchLoader.js';
 
 let app: FastifyInstance;
 let searchId: number;
@@ -331,5 +332,13 @@ describe('GET /api/searches/:id/stats', () => {
     await addScanRun({ kind: 'analyze', found: 0 });
     const res = await app.inject({ url: `/api/searches/${searchId}/stats` });
     expect(res.json()).toMatchObject({ last_scan: { kind: 'normal', found: 7, started_at: 's' } });
+  });
+});
+
+describe('скан-маршрути невідомого пошуку', () => {
+  it.each(['scan', 'scan?deep=true', 'scan/analyze'])('POST /%s → 404', async (path) => {
+    const res = await app.inject({ method: 'POST', url: `/api/searches/999/${path}` });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: scanSearchNotFoundMessage(999) });
   });
 });

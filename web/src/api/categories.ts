@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api } from './base';
+import { RARE_DATA_STALE_TIME_MS } from '../constants';
 import type {
   AnalysisMode,
   CategoryCriteriaResponse,
@@ -12,15 +14,12 @@ import type {
 
 // Дерево категорій OLX і базові набори плюсів/мінусів (docs/plans/old/base-criteria.md).
 
-const CATEGORIES_KEY = ['categories'] as const;
-const categoryCriteriaKey = (categoryId: number) => ['category-criteria', categoryId] as const;
-
 /** Дерево категорій (плоский список з parentId) + позначка «є набір». Змінюється рідко — без частих перезапитів. */
 export function useOlxCategories(enabled = true) {
   return useQuery({
-    queryKey: CATEGORIES_KEY,
+    queryKey: qk.categories(),
     queryFn: () => api<OlxCategoryItem[]>('/api/categories'),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RARE_DATA_STALE_TIME_MS,
     enabled,
   });
 }
@@ -28,7 +27,7 @@ export function useOlxCategories(enabled = true) {
 /** Власний набір категорії + успадковані від предків (лише перегляд). */
 export function useCategoryCriteria(categoryId: number | null) {
   return useQuery({
-    queryKey: ['category-criteria', categoryId],
+    queryKey: qk.categoryCriteria(categoryId),
     queryFn: () => api<CategoryCriteriaResponse>(`/api/categories/${categoryId}/criteria`),
     enabled: categoryId != null,
   });
@@ -40,16 +39,16 @@ export function useCategoryCriteria(categoryId: number | null) {
  * застарілими — без зайвих читань) і базові пункти в усіх пошуках (`['criteria', …]`).
  */
 function applyOwnSet(qc: QueryClient, categoryId: number, own: CriteriaConfig) {
-  qc.setQueryData<CategoryCriteriaResponse>(categoryCriteriaKey(categoryId), (prev) => (prev ? { ...prev, own } : prev));
+  qc.setQueryData<CategoryCriteriaResponse>(qk.categoryCriteria(categoryId), (prev) => (prev ? { ...prev, own } : prev));
   const hasSet = own.cons.length + own.pros.length > 0;
-  qc.setQueryData<OlxCategoryItem[]>(CATEGORIES_KEY, (prev) =>
+  qc.setQueryData<OlxCategoryItem[]>(qk.categories(), (prev) =>
     prev?.map((c) => (c.id === categoryId && c.hasSet !== hasSet ? { ...c, hasSet } : c)),
   );
   void qc.invalidateQueries({
-    queryKey: ['category-criteria'],
+    queryKey: qk.categoryCriteria(),
     predicate: (q) => q.queryKey[1] !== categoryId,
   });
-  void qc.invalidateQueries({ queryKey: ['criteria'] });
+  void qc.invalidateQueries({ queryKey: qk.criteria() });
 }
 
 /** Зберегти власний набір режиму цілком (PUT). Оголошень не чіпає. */
@@ -100,9 +99,9 @@ export function useRemapCategoryCriteria() {
       // Перейменування / злиття переписує local_filters, base_disabled і analysis_criteria пошуків навіть без змін
       // оголошень (updated === 0), тож перечитуємо завжди. Видалення (to = null) сервер оголошень і фільтрів не чіпає.
       if (to != null) {
-        void qc.invalidateQueries({ queryKey: ['listings'] });
-        void qc.invalidateQueries({ queryKey: ['filter-options'] });
-        void qc.invalidateQueries({ queryKey: ['searches'] });
+        void qc.invalidateQueries({ queryKey: qk.listings() });
+        void qc.invalidateQueries({ queryKey: qk.filterOptions() });
+        void qc.invalidateQueries({ queryKey: qk.searches() });
       }
     },
   });
@@ -134,6 +133,6 @@ export function useCollectCategories() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api<CollectCategoriesResult>('/api/categories/collect', { method: 'POST' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: CATEGORIES_KEY }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.categories() }),
   });
 }

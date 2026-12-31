@@ -9,20 +9,20 @@ import { applyStatements } from '../db/repos/batch.js';
 import { getSearchCriteriaState, searchCriteriaStatement } from '../db/repos/analysis.js';
 import { baseCriteriaStatement, listSubtreeSearches, searchColumnsStatement } from '../db/repos/categories.js';
 import { parseLocalFilters } from '../scraper/localFilters.js';
-import { recomputeFilteredOut } from '../scraper/refilter.js';
+import { recomputeFilteredOut } from '../services/refilter.js';
 import type { CriteriaConfig } from '../types.js';
 import {
   MAX_CHAIN_DEPTH,
   baseKeys,
-  loadBaseSets,
   loadCategoryChain,
+  loadOwnAndInherited,
   loadSearchBases,
   mergeBaseCriteria,
   parseBaseDisabled,
   serializeBaseDisabled,
 } from './baseCriteria.js';
 import { ANALYSIS_ERRORS, isMode } from './constants.js';
-import { parseCriteriaConfig, phraseKey, serializeCriteriaConfig } from './criteria.js';
+import { parseCriteriaConfig, phraseKey, phraseKeys, phrasesOf, serializeCriteriaConfig } from './criteria.js';
 import {
   filterActive,
   parseRemapOps,
@@ -32,8 +32,6 @@ import {
   remapOwnGroups,
   type RemapOp,
 } from './remap.js';
-
-export const CATEGORY_NOT_FOUND = 'Категорію не знайдено';
 
 /** Тіло remap: один `from → to` або `merges` (автогрупування). */
 export interface RemapBody {
@@ -114,16 +112,12 @@ export async function remapCategoryCriteria(
   const { mode, ops } = parseBody(body);
 
   const chain = await loadCategoryChain(id);
-  if (chain.length === 0) throw new NotFoundError(CATEGORY_NOT_FOUND);
-  const sets = await loadBaseSets(chain);
-  const own: CriteriaConfig = sets.find((s) => s.categoryId === id)?.config ?? { cons: [], pros: [] };
+  if (chain.length === 0) throw new NotFoundError(ANALYSIS_ERRORS.CATEGORY_NOT_FOUND);
+  const { own, inherited } = await loadOwnAndInherited(chain, id);
 
   // `from` — лише власні пункти (назва чи синонім); пункт предка змінюється в самому предку.
-  const ownKeys = new Set(own[mode].flatMap((g) => [g.name, ...g.aliases]).map(phraseKey));
-  const inheritedKeys = baseKeys(
-    mergeBaseCriteria({ cons: [], pros: [] }, sets.filter((s) => s.categoryId !== id), { cons: [], pros: [] }),
-    mode,
-  );
+  const ownKeys = phraseKeys(own[mode]);
+  const inheritedKeys = baseKeys(inherited, mode);
   for (const key of ops.flatMap((op) => op.from.map(phraseKey))) {
     if (ownKeys.has(key)) continue;
     throw new BadRequestError(
@@ -133,7 +127,7 @@ export async function remapCategoryCriteria(
 
   // Синонім у `from` означає весь пункт: підміняємо його назвою пункту (planRemap збігає лише за назвою).
   const canonical = new Map<string, string>();
-  for (const g of own[mode]) for (const p of [g.name, ...g.aliases]) canonical.set(phraseKey(p), g.name);
+  for (const g of own[mode]) for (const p of phrasesOf(g)) canonical.set(phraseKey(p), g.name);
   const resolved = ops.map((op) => ({ ...op, from: op.from.map((f) => canonical.get(phraseKey(f)) ?? f) }));
 
   const { groups, steps } = planRemapSteps(own[mode], resolved);

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { toggleInSet } from '../../../utils/array';
 import { Box, Button, HStack, Icon, Stack, Text } from '@chakra-ui/react';
 import { LuChevronsDownUp, LuChevronsUpDown } from 'react-icons/lu';
 import { Switch } from '../../ui/switch';
@@ -50,12 +51,7 @@ export function CategoryFilter({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const toggleCollapse = (key: string) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setCollapsed((prev) => toggleInSet(prev, key));
 
   if (categories.length === 0) {
     return (

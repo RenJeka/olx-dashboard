@@ -13,9 +13,9 @@ import {
 import { useListingsUiStore } from '../stores/listingsUiStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { showErrorToast } from '../utils/toast';
-import { formatAiUsage } from '../utils/format';
+import { formatAiUsage, sumAiUsage } from '../utils/format';
 import { useAiScope } from './analysis/useAiScope';
-import { chunk } from '../utils/array';
+import { runInChunks } from '../utils/array';
 import { ANALYZE_CHUNK } from '../constants';
 import type { RelevanceItem, Search } from '../types';
 import { getDefaultScope, type AiScope } from '../utils/aiScope';
@@ -61,13 +61,13 @@ export function useRelevanceFlow({ search, selectedIds, open, onClose }: UseRele
     setScope(getDefaultScope(selectedIds, statusFilter));
   }, [open, selectedIds.length, statusFilter]);
 
+  // Скидання — лише при закритті діалогу; reset — нова функція щорендеру, тож у залежностях її немає.
   useEffect(() => {
     if (open) return;
     reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const { listings, listingById, counts, effectiveIds } = useAiScope(search.id, selectedIds, open, scope);
+  const { listingById, counts, effectiveIds } = useAiScope(search.id, selectedIds, open, scope);
 
   const { data: preview } = useRelevancePreview(search.id, target, effectiveIds, open && step === 'idle');
 
@@ -85,27 +85,25 @@ export function useRelevanceFlow({ search, selectedIds, open, onClose }: UseRele
     }
     setStep('running');
     setProgress({ done: 0, total: effectiveIds.length });
-    const acc: RelevanceItem[] = [];
-    const errors: string[] = [];
-    const usage = { requests: 0, cost: 0 };
     const { analysisModel, analysisEngine } = useSettingsStore.getState();
     try {
-      for (const batch of chunk(effectiveIds, ANALYZE_CHUNK)) {
-        const res = await runRelevance.mutateAsync({
-          searchId: search.id,
-          target: target.trim(),
-          ids: batch,
-          model: analysisModel,
-          engine: analysisEngine,
-        });
-        acc.push(...res.results);
-        errors.push(...res.errors);
-        if (res.usage) {
-          usage.requests += res.usage.requests;
-          usage.cost += res.usage.cost;
-        }
-        setProgress((p) => (p ? { ...p, done: p.done + batch.length } : p));
-      }
+      const responses = await runInChunks(
+        effectiveIds,
+        ANALYZE_CHUNK,
+        (ids) =>
+          runRelevance.mutateAsync({
+            searchId: search.id,
+            target: target.trim(),
+            ids,
+            model: analysisModel,
+            engine: analysisEngine,
+          }),
+        // Діалог могли закрити посеред прогону (прогрес скинуто) — тоді не повертаємо його.
+        (done) => setProgress((p) => (p ? { ...p, done } : p)),
+      );
+      const acc = responses.flatMap((r) => r.results);
+      const errors = responses.flatMap((r) => r.errors);
+      const usage = sumAiUsage(responses);
       setSource('api');
       setResults(acc);
       setStep('done');
@@ -190,10 +188,7 @@ export function useRelevanceFlow({ search, selectedIds, open, onClose }: UseRele
       counts,
       statusFilter,
       preview,
-      listings,
       listingsMap: listingById,
-      selectedIds,
-      search,
     },
     actions: {
       setTarget,

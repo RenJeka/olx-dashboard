@@ -1,15 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { dbGet, dbRun } from '../db/db.js';
+import { finishAnalyzeRun, getLastAnalysisFinishedAt, getLastFinishedScanCounts } from '../db/repos/scanRuns.js';
 import { estimatePages } from '../scraper/graphql/fetcher.js';
 import { MAX_PAGES } from '../scraper/graphql/constants.js';
 import type { SplitPlan } from '../scraper/graphql/types.js';
-import { selectKnownOlxIds } from '../scraper/normalizer.js';
-import { interruptibleSleep, randomDelayMs } from '../scraper/utils.js';
-import {
-  BATCH_PAUSE_MIN_MS,
-  BATCH_PAUSE_MAX_MS,
-  DEEP_SCAN_SECONDS_PER_REQUEST,
-} from '../scraper/constants.js';
+import { selectKnownOlxIds } from '../db/repos/listings.js';
+import { DEEP_SCAN_SECONDS_PER_REQUEST } from '../scraper/constants.js';
 import type {
   SearchConfig,
   ScanResult,
@@ -20,12 +14,18 @@ import type {
   PriceBucketSummary,
   RawListing,
 } from '../types.js';
-import { loadSearch, dedupeQueries } from './searchLoader.js';
+import { requireScanSearch, dedupeQueries } from './searchLoader.js';
+import { GoneError } from '../errors.js';
 import {
   graphqlFetcher,
   htmlFetcher,
   htmlFallbackDisabledMessage,
+  MergedVariants,
+  multiQueryNote,
+  pauseBetweenVariants,
+  UNION_COVERAGE_NOTE,
   variantFailureNote,
+  variantStage,
 } from './fetchOrchestrator.js';
 import { HTML_FALLBACK_ENABLED } from '../scraper/constants.js';
 import { withScanRun } from './scanRunLifecycle.js';
@@ -33,56 +33,15 @@ import { finalizeScanResult } from './scanFinalize.js';
 import { ScanPersister } from './scanPersister.js';
 import { logError } from '../logger.js';
 import { runScan } from './runScan.js';
+import { cachePlans, cleanupExpiredPlans, isAnalysisFresh, takeCachedPlan } from './planCache.js';
 
 // ── Двофазний глибокий скан: аналіз → звіт → підтверджений запуск ────────────
 // (docs/plans/old/two-phase-deep-scan.md). Аналітична фаза (analyzeScan) виконує лише probe
 // (root + межі ціни + бісекція) і кешує SplitPlan-и на сервері — runDeepScanFromPlan
-// довершує збір за тим самим планом, не повторюючи жодного probe-запиту.
+// довершує збір за тим самим планом, не повторюючи жодного probe-запиту. Кеш планів — planCache.ts.
 
-interface CachedPlan {
-  searchId: number;
-  plans: { query: string; plan: SplitPlan }[];
-  createdAt: number;
-}
-
-/** Скільки хвилин живе закешований план аналізу (дзеркалить SCAN_PLAN_TTL_MIN у web/src/constants.ts). */
-const PLAN_TTL_MIN = 30;
-/** Single-user локальний застосунок — in-memory кеш планів допустимий (без Redis/БД). */
-const PLAN_TTL_MS = PLAN_TTL_MIN * 60 * 1000;
-const planCache = new Map<string, CachedPlan>();
-
-function cleanupExpiredPlans(): void {
-  const now = Date.now();
-  for (const [token, cached] of planCache) {
-    if (now - cached.createdAt > PLAN_TTL_MS) planCache.delete(token);
-  }
-}
-
-/**
- * Чи ще є швидкий (in-memory) план під цим токеном — дозволяє `runDeepScanFromPlan` довершити
- * скан БЕЗ повторного зондування. Кеш втрачається при перезапуску процесу й після одноразового
- * запуску; валідність звіту для UI більше НЕ залежить від нього (див. `isAnalysisFresh`).
- */
-export function isPlanCached(planToken: string): boolean {
-  cleanupExpiredPlans();
-  return planCache.has(planToken);
-}
-
-/**
- * Чи аналіз ще «свіжий» за часом завершення (у межах TTL) — time-based валідність звіту для UI.
- * НЕ прив'язана до in-memory кешу: звіт лишається запускним протягом TTL навіть після
- * перезапуску сервера чи закриття діалогу — `runDeepScanFromPlan` за потреби перезондує
- * (docs/plans/old/two-phase-deep-scan.md).
- */
-export function isAnalysisFresh(finishedAt: string | null | undefined): boolean {
-  if (!finishedAt) return false;
-  const t = Date.parse(finishedAt);
-  return Number.isFinite(t) && Date.now() - t < PLAN_TTL_MS;
-}
-
-// ── SQL для фіналізації analyze-скану ────────────────────────────────────────
-const FINALIZE_ANALYZE_SQL = `UPDATE scan_runs SET finished_at = ?, found = 0, new_count = 0, warning = ?, scan_plan = ?, error = NULL,
-     stage = NULL, sub_done = NULL, sub_total = NULL WHERE id = ?`;
+/** План глибокого скану протерміновано або не знайдено (HTTP 410). */
+export const PLAN_STALE_ERROR = 'План застарів або не знайдено — повторіть аналіз';
 
 /**
  * Обробляє один варіант query в циклі analyze-скану: probe + агрегація метрик.
@@ -113,7 +72,7 @@ async function analyzeVariant(
   const onVariantProgress: FetchOptions['onProgress'] = (p) =>
     onProgress({
       done: requestsUsedBefore + p.done,
-      stage: `Аналіз «${variant}» (${vi + 1}/${variantsCount})${p.stage ? ` · ${p.stage}` : ''}`,
+      stage: variantStage('Аналіз', variant, vi, variantsCount, p.stage),
       subDone: vi + 1,
       subTotal: variantsCount,
     });
@@ -202,10 +161,7 @@ async function analyzeVariant(
  * на стадії `runDeepScanFromPlan`, якщо повторна спроба теж впаде.
  */
 export async function analyzeScan(searchId: number, options?: { deep?: boolean }): Promise<ScanPlan> {
-  const search = await loadSearch(searchId);
-  if (!search) {
-    throw new Error(`Search ${searchId} не знайдено`);
-  }
+  const search = await requireScanSearch(searchId);
 
   cleanupExpiredPlans();
 
@@ -248,14 +204,14 @@ export async function analyzeScan(searchId: number, options?: { deep?: boolean }
       if (result.warning) warnings.push(result.warning);
 
       if (vi < variants.length - 1) {
-        const delay = randomDelayMs(BATCH_PAUSE_MIN_MS, BATCH_PAUSE_MAX_MS);
-        ctx.onProgress({
+        await pauseBetweenVariants({
+          between: 'варіантами',
           done: requestsUsed,
-          stage: `Пауза між варіантами ~${Math.round(delay / 1000)}с`,
-          subDone: vi + 1,
-          subTotal: variants.length,
+          index: vi,
+          count: variants.length,
+          onProgress: ctx.onProgress,
+          shouldAbort: ctx.shouldAbort,
         });
-        await interruptibleSleep(delay, ctx.shouldAbort);
       }
     }
 
@@ -284,8 +240,7 @@ export async function analyzeScan(searchId: number, options?: { deep?: boolean }
       }
     }
 
-    const planToken = randomUUID();
-    planCache.set(planToken, { searchId, plans, createdAt: Date.now() });
+    const planToken = cachePlans(searchId, plans);
 
     const hasSample = sumSampleSize > 0;
     const estimatedNew = hasSample && sampleTotal > 0
@@ -298,12 +253,7 @@ export async function analyzeScan(searchId: number, options?: { deep?: boolean }
       : null;
 
     // Калібрування реальними даними: останній завершений нормальний скан (не аналітичний).
-    const lastScan = await dbGet<{ raw_found: number | null; found: number | null }>(
-      `SELECT raw_found, found FROM scan_runs
-       WHERE search_id = ? AND kind != 'analyze' AND finished_at IS NOT NULL AND found IS NOT NULL
-       ORDER BY finished_at DESC LIMIT 1`,
-      [searchId],
-    );
+    const lastScan = await getLastFinishedScanCounts(searchId);
 
     const partial =
       variants.length > 1 ||
@@ -330,12 +280,12 @@ export async function analyzeScan(searchId: number, options?: { deep?: boolean }
 
     // Зберігаємо повний ScanPlan у scan_runs.scan_plan — для перегляду останнього аналізу
     // після закриття діалогу (GET /last-analysis, docs/plans/old/deep-scan-stop-and-history.md).
-    await dbRun(FINALIZE_ANALYZE_SQL, [
+    await finishAnalyzeRun(
+      ctx.runId,
       new Date().toISOString(),
       warnings.length > 0 ? warnings.join('; ') : null,
       JSON.stringify(scanPlan),
-      ctx.runId,
-    ]);
+    );
 
     return scanPlan;
   });
@@ -367,47 +317,31 @@ function estimateRunRequests(plan: SplitPlan): number {
  * Якщо швидкого in-memory плану під токеном уже немає (TTL-edge, перезапуск сервера або повторний
  * запуск), але аналіз ще «свіжий» за часом (`isAnalysisFresh`) — робимо повний глибокий скан
  * із повторним зондуванням (`runScan deep`). Тільки коли аналіз справді протермінований (> TTL) —
- * зрозуміла помилка «повторіть аналіз».
+ * зрозуміла помилка «повторіть аналіз» (`GoneError`, 410).
  */
 export async function runDeepScanFromPlan(searchId: number, planToken: string): Promise<ScanResult> {
-  cleanupExpiredPlans();
-  const cached = planCache.get(planToken);
-  if (!cached || cached.searchId !== searchId) {
-    const lastAnalyze = await dbGet<{ finished_at: string | null }>(
-      `SELECT finished_at FROM scan_runs
-       WHERE search_id = ? AND kind = 'analyze' AND scan_plan IS NOT NULL
-       ORDER BY id DESC LIMIT 1`,
-      [searchId],
-    );
+  const cached = takeCachedPlan(planToken, searchId);
+  if (!cached) {
+    const lastAnalyze = await getLastAnalysisFinishedAt(searchId);
     if (lastAnalyze && isAnalysisFresh(lastAnalyze.finished_at)) {
       return runScan(searchId, { deep: true });
     }
-    throw new Error('План застарів або не знайдено — повторіть аналіз');
+    throw new GoneError(PLAN_STALE_ERROR);
   }
-  planCache.delete(planToken);
 
-  const search = await loadSearch(searchId);
-  if (!search) {
-    throw new Error(`Search ${searchId} не знайдено`);
-  }
+  const search = await requireScanSearch(searchId);
 
   return withScanRun(searchId, 'deep', async (ctx) => {
     // Інкрементальне збереження: зібране flush-иться в БД по ходу скану, щоб збій
     // наприкінці довгого проходу не втрачав усе (docs/plans/old/scan-failure-recovery.md).
     const persister = new ScanPersister(searchId);
     const variants = cached.plans;
-    const merged = new Map<number, RawListing>();
-    let requestsUsed = 0;
+    const merged = new MergedVariants();
     let usedGraphql = true;
-    let allExhausted = true;
-    let bucketsUsed = 0;
-    let rawTotal = 0;
     let aborted = false;
     let visibleTotalCount: number | null = null;
     let partial = variants.length > 1;
-    const notes: string[] = variants.length > 1
-      ? [`multi-query: ${variants.length} варіантів запиту змерджено`]
-      : [];
+    const notes: string[] = variants.length > 1 ? [multiQueryNote(variants.length)] : [];
 
     // Стабільний орієнтовний total на весь скан — рахуємо наперед із кешованих планів, щоб
     // `requests_total` не стрибав униз між варіантами (bug «103/3»).
@@ -428,15 +362,12 @@ export async function runDeepScanFromPlan(searchId: number, planToken: string): 
       const variant = entry.query;
       const variantSearch: SearchConfig = { ...search, query: variant };
       const onVariantProgress: FetchOptions['onProgress'] = (p) => {
-        const done = requestsUsed + p.done;
+        const done = merged.requestsUsed + p.done;
         ctx.onProgress({
           done,
           total: Math.max(plannedTotal, done),
           method: p.method ?? 'GraphQL',
-          stage:
-            variants.length > 1
-              ? `Синонім «${variant}» (${vi + 1}/${variants.length})${p.stage ? ` · ${p.stage}` : ''}`
-              : p.stage,
+          stage: variants.length > 1 ? variantStage('Синонім', variant, vi, variants.length, p.stage) : p.stage,
           subDone: variants.length > 1 ? vi + 1 : p.subDone,
           subTotal: variants.length > 1 ? variants.length : p.subTotal,
         });
@@ -475,11 +406,11 @@ export async function runDeepScanFromPlan(searchId: number, planToken: string): 
             : htmlFallbackDisabledMessage(graphqlMessage);
           // Збій пізнього варіанта НЕ валить скан: усе зібране (і вже flush-нуте) лишається,
           // скан завершується достроково з warning (docs/plans/old/scan-failure-recovery.md).
-          if (merged.size > 0) {
+          if (merged.byOlxId.size > 0) {
             logError('scanner', `plan-variant «${variant}» ${vi + 1}/${variants.length}`, htmlErr, {
               searchId,
               graphqlMessage,
-              collectedSoFar: merged.size,
+              collectedSoFar: merged.byOlxId.size,
             });
             notes.push(variantFailureNote(variant, combined));
             partial = true;
@@ -489,13 +420,9 @@ export async function runDeepScanFromPlan(searchId: number, planToken: string): 
         }
       }
 
-      for (const item of raw) merged.set(item.olxId, item);
       // Інкрементальне збереження після варіанта — покриває HTML-fallback (він не флашить сам).
       await persister.flushSafe(raw);
-      requestsUsed += result.requestsUsed;
-      rawTotal += raw.length;
-      if (!result.exhausted) allExhausted = false;
-      if (result.bucketsUsed) bucketsUsed += result.bucketsUsed;
+      merged.add(raw, result);
       if (result.warning) {
         notes.push(variants.length > 1 ? `«${variant}»: ${result.warning}` : result.warning);
         if (variants.length === 1) partial = true;
@@ -508,30 +435,30 @@ export async function runDeepScanFromPlan(searchId: number, planToken: string): 
       }
 
       if (vi < variants.length - 1) {
-        const delay = randomDelayMs(BATCH_PAUSE_MIN_MS, BATCH_PAUSE_MAX_MS);
-        ctx.onProgress({
-          done: requestsUsed,
-          stage: `Пауза між синонімами ~${Math.round(delay / 1000)}с`,
-          subDone: vi + 1,
-          subTotal: variants.length,
+        await pauseBetweenVariants({
+          between: 'синонімами',
+          done: merged.requestsUsed,
+          index: vi,
+          count: variants.length,
+          onProgress: ctx.onProgress,
+          shouldAbort: ctx.shouldAbort,
         });
-        await interruptibleSleep(delay, ctx.shouldAbort);
       }
     }
 
-    if (variants.length > 1) notes.push('вікно покриття пропущено (union кількох видач)');
+    if (variants.length > 1) notes.push(UNION_COVERAGE_NOTE);
 
     return finalizeScanResult({
       searchId,
       runId: ctx.runId,
       search,
-      raw: [...merged.values()],
-      rawTotal,
-      requestsUsed,
+      raw: [...merged.byOlxId.values()],
+      rawTotal: merged.rawTotal,
+      requestsUsed: merged.requestsUsed,
       usedGraphql,
-      exhausted: allExhausted,
+      exhausted: merged.exhausted,
       partial,
-      bucketsUsed,
+      bucketsUsed: merged.bucketsUsed,
       aborted,
       visibleTotalCount,
       notes,

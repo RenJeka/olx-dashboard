@@ -1,13 +1,14 @@
 // Перевірка напряму залежностей між шарами сервера (npm run layers:check;
 // docs/plans/refactor-clean-architecture.md → «Цільова архітектура»).
 // Розбирає імпорти server/src/**/*.ts (без тестів і test/) і звіряє з правилами нижче.
-// Без --strict — лише звіт (порушення друкуються, вихід 0): поки рефакторинг не дійшов до кінця.
-// З --strict — порушення валять перевірку (вихід 1).
+// За замовчуванням строгий: будь-яке порушення валить перевірку (вихід 1) — так її запускають `npm run check` і CI.
+// --report — лише звіт (порушення друкуються, вихід 0), напр. щоб побачити все під час великого переносу.
+// --strict лишився для сумісності (те саме, що без прапорця).
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative, sep } from 'node:path';
 
 const ROOT = 'server/src';
-const strict = process.argv.includes('--strict');
+const strict = !process.argv.includes('--report');
 
 /** Правило: файли під `from` не імпортують нічого під жодним із `forbid` (шляхи відносно server/src). */
 const RULES = [
@@ -18,7 +19,7 @@ const RULES = [
     forbid: ['db/db'],
     why: 'доменні модулі — SQL лише в db/repos/',
   })),
-  { from: 'scraper/', forbid: ['db/', 'routes/', 'services/', 'scanner/'], why: 'скрейпер — лише OLX і чиста логіка' },
+  { from: 'scraper/', forbid: ['db/', 'routes/', 'services/', 'scanner/', 'analysis/'], why: 'скрейпер — лише OLX і чиста логіка' },
   { from: 'db/', forbid: ['routes/', 'services/', 'scanner/', 'analysis/', 'categories/'], why: 'шар БД — найнижчий' },
   { from: '', forbid: ['cli/'], why: 'CLI — лише точки входу' },
   { from: '', forbid: ['routes/'], except: ['index.ts', 'routes/'], why: 'маршрути імпортує лише index.ts' },
@@ -55,5 +56,5 @@ for (const file of files) {
 }
 
 for (const v of violations) console.log(v);
-console.log(`\nПорушень шарів: ${violations.length}${strict ? '' : ' (режим звіту — не блокує; строгий — --strict)'}.`);
+console.log(`\nПорушень шарів: ${violations.length}${strict ? '' : ' (режим звіту — не блокує)'}.`);
 if (strict && violations.length > 0) process.exit(1);

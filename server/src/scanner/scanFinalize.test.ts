@@ -84,3 +84,48 @@ describe('finalizeScanResult — автокатегорія', () => {
     expect(await baseCategoryOf()).toBe(LISTING_CATEGORY);
   });
 });
+
+describe('refreshCategoryFacet — facet отримано', () => {
+  it('category_facet перезаписано опціями facet', async () => {
+    facetMock.mockResolvedValueOnce([{ id: 1532, count: 12, label: 'Телефони', url: '/elektronika/telefony/q-iphone/' }]);
+    await refreshCategoryFacet(searchId, 'iphone');
+    expect(JSON.parse((await facetOf()) ?? '[]')).toEqual([{ id: 1532, olxCount: 12, path: ['elektronika', 'Телефони'] }]);
+  });
+});
+
+describe('finalizeScanResult — запис підсумку', () => {
+  it('visible_total_count пошуку і підсумок запуску (warning — ноти через «; »)', async () => {
+    const run = await db.execute({
+      sql: "INSERT INTO scan_runs (search_id, started_at, kind, stage, sub_done) VALUES (?, 'a', 'normal', 'x', 1)",
+      args: [searchId],
+    });
+    const result = await finalizeScanResult({
+      searchId,
+      runId: Number(run.lastInsertRowid),
+      search: { id: searchId, name: 'test', query: 'iphone 13', apiFilters: {}, baseCategoryId: 80 },
+      raw: [],
+      rawTotal: 4,
+      requestsUsed: 2,
+      usedGraphql: false,
+      exhausted: false,
+      partial: false,
+      aborted: true,
+      notes: ['перша'],
+      missThreshold: 2,
+      skipCategoryRefresh: true,
+      visibleTotalCount: 321,
+    });
+    expect(result).toEqual({ found: 0, new_count: 0, rawFound: 4, requestsUsed: 2, disabled_count: 0, bucketsUsed: undefined, stopped: true });
+    expect(await dbGet('SELECT visible_total_count FROM searches WHERE id = ?', [searchId])).toEqual({ visible_total_count: 321 });
+    expect(await dbGet('SELECT found, new_count, raw_found, disabled_count, warning, error, stage, sub_done FROM scan_runs')).toEqual({
+      found: 0,
+      new_count: 0,
+      raw_found: 4,
+      disabled_count: 0,
+      warning: 'Зупинено користувачем — збережено 0 оголошень; перша',
+      error: null,
+      stage: null,
+      sub_done: null,
+    });
+  });
+});

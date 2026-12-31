@@ -1,10 +1,10 @@
-import { dbRun } from '../db/db.js';
+import { setCategoryFacet, setVisibleTotalCount } from '../db/repos/searches.js';
+import { finishScanRun } from '../db/repos/scanRuns.js';
 import { logWarn } from '../logger.js';
 import { refreshBaseCategory, upsertCategories } from '../categories/tree.js';
 import { fetchCategoryFacet } from '../scraper/graphql/categories.js';
 import { facetToNodes, facetToOptions } from '../scraper/olxCategories.js';
-import { upsertListings } from '../scraper/normalizer.js';
-import { applyScanStatuses } from '../scraper/statusEngine.js';
+import { applyScanStatuses, upsertListings } from './listingWrites.js';
 import type { SearchConfig, ScanResult, RawListing } from '../types.js';
 import type { ScanPersister } from './scanPersister.js';
 
@@ -19,10 +19,7 @@ export async function refreshCategoryFacet(searchId: number, query: string): Pro
   try {
     const facet = await fetchCategoryFacet(query);
     if (facet) {
-      await dbRun('UPDATE searches SET category_facet = ? WHERE id = ?', [
-        JSON.stringify(facetToOptions(facet)),
-        searchId,
-      ]);
+      await setCategoryFacet(searchId, JSON.stringify(facetToOptions(facet)));
       await upsertCategories(facetToNodes(facet));
     }
   } catch (err) {
@@ -72,11 +69,6 @@ export interface FinalizeInput {
   persister?: ScanPersister;
 }
 
-const UPDATE_VISIBLE_TOTAL_SQL = 'UPDATE searches SET visible_total_count = ? WHERE id = ?';
-
-const FINALIZE_SUCCESS_SQL = `UPDATE scan_runs SET finished_at = ?, found = ?, new_count = ?, raw_found = ?, disabled_count = ?, warning = ?, error = NULL,
-     stage = NULL, sub_done = NULL, sub_total = NULL WHERE id = ?`;
-
 /**
  * Спільний хвіст фіналізації скану для `runScan` і `runDeepScanFromPlan`:
  * upsert → applyScanStatuses → refreshCategoryFacet → refreshBaseCategory → UPDATE scan_runs.
@@ -116,7 +108,7 @@ export async function finalizeScanResult(input: FinalizeInput): Promise<ScanResu
 
   // visible_total_count — оновлюємо лише якщо є (single-query non-split скан).
   if (input.visibleTotalCount != null) {
-    await dbRun(UPDATE_VISIBLE_TOTAL_SQL, [input.visibleTotalCount, searchId]);
+    await setVisibleTotalCount(searchId, input.visibleTotalCount);
   }
 
   // Дерево категорій OLX (facet).
@@ -135,15 +127,14 @@ export async function finalizeScanResult(input: FinalizeInput): Promise<ScanResu
     notes.unshift(`Зупинено користувачем — збережено ${result.found} оголошень`);
   }
 
-  await dbRun(FINALIZE_SUCCESS_SQL, [
-    new Date().toISOString(),
-    result.found,
-    result.new_count,
-    result.rawFound ?? null,
-    result.disabled_count,
-    notes.length > 0 ? notes.join('; ') : null,
-    runId,
-  ]);
+  await finishScanRun(runId, {
+    finishedAt: new Date().toISOString(),
+    found: result.found,
+    newCount: result.new_count,
+    rawFound: result.rawFound ?? null,
+    disabledCount: result.disabled_count,
+    warning: notes.length > 0 ? notes.join('; ') : null,
+  });
 
   return result;
 }

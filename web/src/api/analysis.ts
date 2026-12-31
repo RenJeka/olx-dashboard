@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { qk } from './keys';
 import { api, apiBlob } from './base';
 import { downloadBlob } from '../utils/download';
+import { runInChunks } from '../utils/array';
+import { COMMIT_CHUNK, RARE_DATA_STALE_TIME_MS } from '../constants';
 import type {
   AnalysisStatus,
   AnalysisEngine,
@@ -18,16 +21,16 @@ import type {
 /** Статус авто-режиму (наявність ключа OpenRouter) + дефолтна модель. */
 export function useAnalysisStatus() {
   return useQuery({
-    queryKey: ['analysis-status'],
+    queryKey: qk.analysisStatus(),
     queryFn: () => api<AnalysisStatus>('/api/analysis/status'),
-    staleTime: 5 * 60 * 1000,
+    staleTime: RARE_DATA_STALE_TIME_MS,
   });
 }
 
 /** Категорії критеріїв пошуку (cons/pros; docs/plans/old/criteria-categories.md). */
 export function useSavedCriteria(searchId: number | null) {
   return useQuery({
-    queryKey: ['criteria', searchId],
+    queryKey: qk.criteria(searchId),
     queryFn: () => api<CriteriaResponse>(`/api/searches/${searchId}/criteria`),
     enabled: searchId != null,
   });
@@ -106,7 +109,7 @@ export function useSaveCriteria() {
         method: 'PUT',
         json: { cons, pros },
       }),
-    onSuccess: (data, { searchId }) => qc.setQueryData(['criteria', searchId], data),
+    onSuccess: (data, { searchId }) => qc.setQueryData(qk.criteria(searchId), data),
   });
 }
 
@@ -139,13 +142,13 @@ export function useRemapCriteria() {
       }),
     onSuccess: (data, { searchId }) => {
       // Відповідь remap — без `category`: зберегти її з кешу (інакше рядок категорії зникне до перезапиту).
-      qc.setQueryData<CriteriaResponse>(['criteria', searchId], (prev) => ({
+      qc.setQueryData<CriteriaResponse>(qk.criteria(searchId), (prev) => ({
         ...data.criteria,
         category: prev?.category ?? null,
       }));
-      qc.invalidateQueries({ queryKey: ['listings', searchId] });
-      qc.invalidateQueries({ queryKey: ['filter-options', searchId] });
-      qc.invalidateQueries({ queryKey: ['searches'] });
+      qc.invalidateQueries({ queryKey: qk.listings(searchId) });
+      qc.invalidateQueries({ queryKey: qk.filterOptions(searchId) });
+      qc.invalidateQueries({ queryKey: qk.searches() });
     },
   });
 }
@@ -213,16 +216,20 @@ export function useImportAnalysis() {
   });
 }
 
-/** Запис результату аналізу у БД (chunked з боку клієнта). */
+/**
+ * Запис результату аналізу у БД порціями по COMMIT_CHUNK (з боку клієнта); `onProgress` — скільки записано.
+ * Кеш таблиці й варіантів фільтрів інвалідується один раз після всіх порцій (і після збою — частину вже записано).
+ */
 export function useCommitAnalysis() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       mode,
       items,
       model,
       source,
       merge,
+      onProgress,
     }: {
       searchId: number;
       mode: AnalysisMode;
@@ -230,13 +237,26 @@ export function useCommitAnalysis() {
       model?: string;
       source: 'api' | 'import';
       merge: 'append' | 'replace';
-    }) =>
-      api<{ updated: number }>('/api/listings/analyze/commit', {
-        method: 'POST',
-        json: { mode, items, model, source, merge },
-      }),
-    onSuccess: (_data, { searchId }) =>
-      qc.invalidateQueries({ queryKey: ['listings', searchId] }),
+      onProgress?: (done: number) => void;
+    }) => {
+      await runInChunks(
+        items,
+        COMMIT_CHUNK,
+        (batch) =>
+          api<{ updated: number }>('/api/listings/analyze/commit', {
+            method: 'POST',
+            json: { mode, items: batch, model, source, merge },
+          }),
+        onProgress,
+      );
+    },
+    // Повернений проміс: виклик завершується після перезапиту (тост «збережено» — уже з новими даними).
+    onSettled: (_data, _err, { searchId }) =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: qk.listings(searchId) }),
+        // Плюси/мінуси для фільтрів живуть у FilterOptions.
+        qc.invalidateQueries({ queryKey: qk.filterOptions(searchId) }),
+      ]),
   });
 }
 

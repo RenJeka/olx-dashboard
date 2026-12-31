@@ -1,5 +1,5 @@
 import type { ScanResult } from '../types.js';
-import { loadSearch } from './searchLoader.js';
+import { requireScanSearch } from './searchLoader.js';
 import { fetchAllQueries } from './fetchOrchestrator.js';
 import { withScanRun } from './scanRunLifecycle.js';
 import { finalizeScanResult } from './scanFinalize.js';
@@ -8,17 +8,14 @@ import { ScanPersister } from './scanPersister.js';
 /**
  * Запускає сканування пошуку: fetcher (GraphQL → HTML fallback) → normalizer → запис scan_run.
  * Помилки скрейпінгу пишуться у scan_runs.error і прокидаються нагору
- * (роут мапить на 500), процес НЕ валиться.
+ * (роут мапить на 500; невідомий пошук — NotFoundError, 404), процес НЕ валиться.
  *
  * `options.deep` — глибокий скан (батчі з паузами 3–6с, до min(50, ceil(visible_total_count/40))
  * запитів). Прогрес пишеться у scan_runs.requests_done/requests_total через onProgress —
  * фронтенд поллить GET /api/searches/:id/scan-status.
  */
 export async function runScan(searchId: number, options?: { deep?: boolean }): Promise<ScanResult> {
-  const search = await loadSearch(searchId);
-  if (!search) {
-    throw new Error(`Search ${searchId} не знайдено`);
-  }
+  const search = await requireScanSearch(searchId);
 
   const kind = options?.deep ? 'deep' : 'normal';
 

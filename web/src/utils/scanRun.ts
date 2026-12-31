@@ -5,6 +5,7 @@ import {
   DEEP_SCAN_SPLIT_THRESHOLD,
 } from '../constants';
 import type { ScanResult } from '../types';
+import { formatNumber } from './format';
 
 /**
  * Зупинка користувачем (кнопка «Зупинити») приходить як кинута помилка з текстом
@@ -48,4 +49,15 @@ export function estimateDeepScan(visibleTotal: number | null | undefined) {
       : DEEP_SCAN_MAX_PAGES;
   const deepScanMinutes = Math.max(1, Math.round((deepScanRequests * DEEP_SCAN_SECONDS_PER_REQUEST) / 60));
   return { willSplit, deepScanBuckets, deepScanRequests, deepScanMinutes };
+}
+
+/** Оцінка глибокого скану, що йде в підписи кнопки й підтвердження. */
+export type DeepScanEstimate = ReturnType<typeof estimateDeepScan>;
+
+/** Текст підтвердження глибокого скану: розбиття по ціні для великого пошуку або звичайна оцінка запитів і хвилин. */
+export function describeDeepScanConfirm(visibleTotal: number | null | undefined): string {
+  const { willSplit, deepScanBuckets, deepScanRequests, deepScanMinutes } = estimateDeepScan(visibleTotal);
+  return willSplit
+    ? `Пошук великий (${formatNumber(visibleTotal ?? 0)} на OLX) — скан розіб'є його на ~${deepScanBuckets} цінових діапазони, ~${deepScanRequests} запитів з паузами (~${deepScanMinutes} хв). Продовжити?`
+    : `Глибокий скан зробить до ~${deepScanRequests} запитів до OLX з паузами (~${deepScanMinutes} хв) і додасть у базу оголошення з глибини видачі. Продовжити?`;
 }

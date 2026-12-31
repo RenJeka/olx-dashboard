@@ -15,6 +15,7 @@ import {
 } from '../db/repos/listings.js';
 import { LISTING_STATUSES, type ListingPatch } from '../types.js';
 import { DESCRIPTION_PREVIEW_CHARS, LISTING_DETAILS_MAX_IDS, TEXT_SEARCH_CHUNK } from '../constants.js';
+import { numbersFrom } from '../utils.js';
 import { SERVICE_ERRORS } from './constants.js';
 
 const { LISTING_NOT_FOUND } = SERVICE_ERRORS;
@@ -45,8 +46,8 @@ export async function getDetails(id: number): Promise<Record<string, unknown>> {
 
 /** Те саме пакетом (крок перегляду AI-майстра) — лише рядки цього пошуку; нечислові id відкидаються. */
 export async function getDetailsBatch(searchId: number, rawIds: unknown): Promise<Record<string, unknown>[]> {
-  const ids = Array.isArray(rawIds) ? rawIds.map(Number).filter((n) => Number.isInteger(n)) : [];
-  if (ids.length > LISTING_DETAILS_MAX_IDS) throw new BadRequestError(`Забагато id (максимум ${LISTING_DETAILS_MAX_IDS})`);
+  const ids = numbersFrom(rawIds, Number.isInteger);
+  if (ids.length > LISTING_DETAILS_MAX_IDS) throw new BadRequestError(SERVICE_ERRORS.TOO_MANY_DETAIL_IDS);
   if (ids.length === 0) return [];
   return listListingDetails(searchId, ids);
 }
@@ -101,11 +102,11 @@ export async function patchListing(id: number, patch: ListingPatch) {
 
   const { status, olx_status } = patch;
   if (status !== undefined && !LISTING_STATUSES.includes(status)) {
-    throw new BadRequestError(`Невідомий статус: ${status}`);
+    throw new BadRequestError(SERVICE_ERRORS.UNKNOWN_STATUS(status));
   }
   // Ручний override «Активності» — лише фіксований набір або null («невідоме»).
   if (olx_status !== undefined && olx_status !== null && !OLX_STATUS_OVERRIDES.includes(olx_status)) {
-    throw new BadRequestError(`Невідоме значення olx_status: ${olx_status}`);
+    throw new BadRequestError(SERVICE_ERRORS.UNKNOWN_OLX_STATUS(olx_status));
   }
 
   await applyManualPatch(id, patch);

@@ -1,4 +1,4 @@
-import type { Listing } from '../types';
+import type { AiUsage, Listing } from '../types';
 import { DISPLAY_LOCALE, DISPLAY_TIME_ZONE } from '../constants';
 
 /**
@@ -6,7 +6,7 @@ import { DISPLAY_LOCALE, DISPLAY_TIME_ZONE } from '../constants';
  */
 export function formatPrice(l: Listing): string {
   if (l.price == null) return '—';
-  return `${l.price.toLocaleString('uk-UA')} ${l.currency}`;
+  return `${l.price.toLocaleString(DISPLAY_LOCALE)} ${l.currency}`;
 }
 
 /**
@@ -36,7 +36,7 @@ export function formatPriceRange(from?: number | null, to?: number | null): stri
   const hasFrom = from != null;
   const hasTo = to != null;
   if (!hasFrom && !hasTo) return null;
-  const fmt = (n: number) => n.toLocaleString('uk-UA');
+  const fmt = (n: number) => n.toLocaleString(DISPLAY_LOCALE);
   if (hasFrom && hasTo) return `${fmt(from)} – ${fmt(to)} грн`;
   if (hasFrom) return `від ${fmt(from)} грн`;
   return `до ${fmt(to as number)} грн`;
@@ -99,7 +99,7 @@ export function formatRelativeTime(iso: string): string {
 
 /** Число з розділювачами розрядів (uk-UA). */
 export function formatNumber(n: number): string {
-  return n.toLocaleString('uk-UA');
+  return n.toLocaleString(DISPLAY_LOCALE);
 }
 
 /** Орієнтовна тривалість: «~N с» до хвилини, далі «~N хв». */
@@ -110,7 +110,7 @@ export function formatDuration(sec: number): string {
 
 /** Коротка дата й час (напр. «22 жовт., 17:30») — коли зроблено аналіз. */
 export function formatShortDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('uk-UA', {
+  return new Date(iso).toLocaleString(DISPLAY_LOCALE, {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -148,6 +148,26 @@ export function stripDescriptionHtml(html: string | null): string {
 }
 
 /** Опис вартості прогону Jev для тосту: «Jev: 120 запитів · $0.0042». */
-export function formatAiUsage(usage: { requests: number; cost: number }): string {
+export function formatAiUsage(usage: AiUsage): string {
   return `Jev: ${usage.requests} запитів · $${usage.cost.toFixed(4)}`;
+}
+
+/** Сумарна вартість прогону з кількох порцій (відповідь без `usage` — нуль). */
+export function sumAiUsage(parts: { usage?: AiUsage }[]): AiUsage {
+  return parts.reduce(
+    (sum, { usage }) => ({ requests: sum.requests + (usage?.requests ?? 0), cost: sum.cost + (usage?.cost ?? 0) }),
+    { requests: 0, cost: 0 },
+  );
+}
+
+/**
+ * Скільки календарних днів минуло від `iso` до `now` за годинником браузера (0 — сьогодні, від'ємне — майбутнє).
+ * Межа дня — локальна північ, як у підсвітці свіжих дат таблиці.
+ */
+export function daysSince(iso: string, now: Date): number {
+  const day = new Date(iso);
+  const today = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  today.setHours(0, 0, 0, 0);
+  return Math.floor((today.getTime() - day.getTime()) / (1000 * 60 * 60 * 24));
 }

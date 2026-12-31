@@ -28,6 +28,66 @@ export function variantFailureNote(variant: string, message: string): string {
   return `«${variant}»: збій (${message}) — скан завершено достроково, зібране попередніми варіантами збережено`;
 }
 
+// ── Спільні шматки циклів варіантів запиту (docs/plans/refactor-clean-architecture.md, 5.2) ──────
+// Звичайний скан із синонімами (`fetchAllQueries`), аналіз (`analyzeScan`) і глибокий скан за планом
+// (`runDeepScanFromPlan`) мають власні цикли: вони різняться прогресом, перевіркою «Зупинити» й обробкою
+// збою варіанта. Спільне — тексти нот і етапів, пауза між варіантами та злиття видач по olxId.
+
+/** Перша нота скану з кількома варіантами запиту. */
+export function multiQueryNote(count: number): string {
+  return `multi-query: ${count} варіантів запиту змерджено`;
+}
+
+/** Остання нота скану з кількома варіантами: union видач не дає вікна покриття. */
+export const UNION_COVERAGE_NOTE = 'вікно покриття пропущено (union кількох видач)';
+
+/** Етап прогресу варіанта: `«label» «варіант» (i/n)` + етап фетчера через « · ». */
+export function variantStage(label: string, variant: string, index: number, count: number, stage?: string): string {
+  return `${label} «${variant}» (${index + 1}/${count})${stage ? ` · ${stage}` : ''}`;
+}
+
+/**
+ * Ввічлива пауза між варіантами запиту (як між батчами глибокого скану): етап «Пауза між <between> ~Nс»
+ * у прогрес, далі сон, який перериває «Зупинити».
+ */
+export async function pauseBetweenVariants(pause: {
+  /** Кого розділяє пауза, в орудному відмінку: «синонімами», «варіантами». */
+  between: string;
+  done: number;
+  index: number;
+  count: number;
+  onProgress?: (p: ScanProgress) => void;
+  shouldAbort?: () => boolean;
+}): Promise<void> {
+  const delay = randomDelayMs(BATCH_PAUSE_MIN_MS, BATCH_PAUSE_MAX_MS);
+  pause.onProgress?.({
+    done: pause.done,
+    stage: `Пауза між ${pause.between} ~${Math.round(delay / 1000)}с`,
+    subDone: pause.index + 1,
+    subTotal: pause.count,
+  });
+  await interruptibleSleep(delay, pause.shouldAbort);
+}
+
+/** Злиття видач кількох варіантів по olxId + сумарні лічильники. */
+export class MergedVariants {
+  readonly byOlxId = new Map<number, RawListing>();
+  requestsUsed = 0;
+  /** Сирих оголошень до дедупу між варіантами. */
+  rawTotal = 0;
+  /** Чи вичерпано видачу КОЖНОГО варіанта. */
+  exhausted = true;
+  bucketsUsed = 0;
+
+  add(raw: RawListing[], result: { requestsUsed: number; exhausted: boolean; bucketsUsed?: number }): void {
+    for (const item of raw) this.byOlxId.set(item.olxId, item);
+    this.requestsUsed += result.requestsUsed;
+    this.rawTotal += raw.length;
+    if (!result.exhausted) this.exhausted = false;
+    if (result.bucketsUsed) this.bucketsUsed += result.bucketsUsed;
+  }
+}
+
 /** Текст помилки скану, коли GraphQL упав, а HTML-fallback вимкнено (HTML_FALLBACK_ENABLED). */
 export function htmlFallbackDisabledMessage(graphqlMessage: string): string {
   return `graphql failed: ${graphqlMessage}; html fallback вимкнено (OLX відповідає 403)`;
@@ -129,14 +189,10 @@ export async function fetchAllQueries(
     return fetchWithFallback(search, options);
   }
 
-  const merged = new Map<number, RawListing>();
-  let requestsUsed = 0;
+  const merged = new MergedVariants();
   let usedGraphql = true;
-  let allExhausted = true;
-  let bucketsUsed = 0;
-  let rawTotal = 0;
   let aborted = false;
-  const notes: string[] = [`multi-query: ${variants.length} варіантів запиту змерджено`];
+  const notes: string[] = [multiQueryNote(variants.length)];
 
   // Прогрес — кумулятивний офсет (точний total невідомий до завершення всіх варіантів).
   // `maxTotal` тримаємо монотонно-незменшуваним і завжди ≥ `done`, щоб праве число лічильника
@@ -161,7 +217,7 @@ export async function fetchAllQueries(
             // зависав сторінку). undefined → COALESCE лишає NULL → UI показує «Підготовка…».
             total: maxTotal > 0 ? maxTotal : undefined,
             method: p.method,
-            stage: `Синонім «${variant}» (${vi + 1}/${variants.length})${p.stage ? ` · ${p.stage}` : ''}`,
+            stage: variantStage('Синонім', variant, vi, variants.length, p.stage),
             subDone: vi + 1,
             subTotal: variants.length,
           });
@@ -176,25 +232,21 @@ export async function fetchAllQueries(
       // HTML-fallback теж упав) НЕ валить скан — усе зібране попередніми варіантами
       // зберігається, скан завершується достроково з warning
       // (docs/plans/old/scan-failure-recovery.md). Перший варіант без даних → чесна помилка.
-      if (merged.size === 0) throw err;
+      if (merged.byOlxId.size === 0) throw err;
       const message = err instanceof Error ? err.message : String(err);
       logError('scanner', `variant «${variant}» ${vi + 1}/${variants.length}`, err, {
         searchId: search.id,
-        collectedSoFar: merged.size,
+        collectedSoFar: merged.byOlxId.size,
       });
       notes.push(variantFailureNote(variant, message));
       break;
     }
 
-    for (const item of result.raw) merged.set(item.olxId, item);
     // Інкрементальне збереження після кожного варіанта (покриває HTML-fallback і звичайні
     // скани, де фетчер не флашить сам) — persister дедуплікує вже збережене.
     await options?.onListings?.(result.raw);
-    requestsUsed += result.requestsUsed;
-    rawTotal += result.rawCount;
+    merged.add(result.raw, result);
     if (!result.usedGraphql) usedGraphql = false;
-    if (!result.exhausted) allExhausted = false;
-    if (result.bucketsUsed) bucketsUsed += result.bucketsUsed;
     if (result.note) notes.push(`«${variant}»: ${result.note}`);
 
     doneOffset += result.requestsUsed;
@@ -208,31 +260,31 @@ export async function fetchAllQueries(
 
     // Ввічливість між варіантами синонімів — як пауза між батчами глибокого скану.
     if (vi < variants.length - 1) {
-      const delay = randomDelayMs(BATCH_PAUSE_MIN_MS, BATCH_PAUSE_MAX_MS);
-      options?.onProgress?.({
+      await pauseBetweenVariants({
+        between: 'синонімами',
         done: doneOffset,
-        stage: `Пауза між синонімами ~${Math.round(delay / 1000)}с`,
-        subDone: vi + 1,
-        subTotal: variants.length,
+        index: vi,
+        count: variants.length,
+        onProgress: options?.onProgress,
+        shouldAbort: options?.shouldAbort,
       });
-      await interruptibleSleep(delay, options?.shouldAbort);
     }
   }
 
-  notes.push('вікно покриття пропущено (union кількох видач)');
+  notes.push(UNION_COVERAGE_NOTE);
 
   return {
-    raw: [...merged.values()],
+    raw: [...merged.byOlxId.values()],
     // Об'єднана видача кількох незалежних запитів — visible_total_count окремого
     // запиту тут не репрезентативний (перетин/розбіжність неконтрольована).
     visibleTotalCount: null,
     note: notes.join('; '),
-    requestsUsed,
-    exhausted: allExhausted,
+    requestsUsed: merged.requestsUsed,
+    exhausted: merged.exhausted,
     usedGraphql,
     partial: true,
-    bucketsUsed: bucketsUsed > 0 ? bucketsUsed : undefined,
-    rawCount: rawTotal,
+    bucketsUsed: merged.bucketsUsed > 0 ? merged.bucketsUsed : undefined,
+    rawCount: merged.rawTotal,
     aborted,
   };
 }

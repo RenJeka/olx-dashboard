@@ -6,7 +6,7 @@
 //   npm run llm:eval -- report <run.json> [<run.json> …] [--labels <file>]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { arg, dataDir } from '../cliArgs.js';
 import { hasApiKey } from '../analysis/config.js';
 import { AUTO_CHUNK_SIZE, DEFAULT_MODEL, DEFAULT_SAMPLE_SIZE, OPPOSITE_MODE, isMode } from '../analysis/constants.js';
 import { resolveEffectiveCriteria } from '../analysis/baseCriteria.js';
@@ -21,20 +21,15 @@ import {
 } from '../analysis/llmEval.js';
 import { chatWithUsage, type ChatUsage } from '../analysis/openrouter.js';
 import { excludeOppositeCriteria, parseCriteriaResponse, parseMatchingResponse } from '../analysis/parse.js';
-import { chunk, descriptionMap, toPromptListing } from '../analysis/promptData.js';
+import { descriptionMap, toPromptListing } from '../analysis/promptData.js';
+import { chunk } from '../utils.js';
 import { buildCriteriaPrompt, buildMatchingPrompt, pickSample } from '../analysis/prompts.js';
 import { getSearchAnalysisRow, listAnalysisListings } from '../db/repos/analysis.js';
 import type { AnalysisMode } from '../types.js';
 
-const EVAL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'llm-eval');
+const EVAL_DIR = dataDir('llm-eval');
 const MODES: AnalysisMode[] = ['cons', 'pros'];
 const HAIKU_MODEL = 'anthropic/claude-haiku-5.5';
-
-function arg(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  const i = argv.indexOf(`--${name}`);
-  return i !== -1 && i + 1 < argv.length ? argv[i + 1] : undefined;
-}
 
 /** Запобіжник бюджету: наступний виклик не стартує, якщо фактично витрачене + найдорожчий виклик > ліміту. */
 class Budget {
@@ -58,7 +53,8 @@ async function run(): Promise<void> {
   const tag = arg('tag');
   if (!Number.isFinite(searchId) || !tag) throw new Error('Потрібні --search <id> і --tag <назва>');
   if (!hasApiKey()) throw new Error('OPENROUTER_API_KEY не налаштовано');
-  const models = (arg('models') ?? `${DEFAULT_MODEL},${HAIKU_MODEL}`).split(',').map((m) => m.trim()).filter(Boolean);
+  // Без дублів: типова модель може збігатися з HAIKU_MODEL — інакше та сама модель міряється двічі.
+  const models = [...new Set((arg('models') ?? `${DEFAULT_MODEL},${HAIKU_MODEL}`).split(',').map((m) => m.trim()).filter(Boolean))];
   const runs = Number(arg('runs') ?? 2);
   const listingsN = Number(arg('listings') ?? 20);
   const budget = new Budget(Number(arg('budget') ?? 0.15));

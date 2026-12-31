@@ -1,3 +1,6 @@
+/** Вид активної скан-операції панелі дій (і підпис у SCAN_KIND_LABELS). */
+export type ScanKind = 'normal' | 'deep' | 'verify' | 'analyze';
+
 export interface ScanResult {
   /** Унікальних оголошень (після дедупу по olx_id між синонімами/бакетами). */
   found: number;

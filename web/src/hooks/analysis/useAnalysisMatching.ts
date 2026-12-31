@@ -3,11 +3,11 @@ import { useAnalysisWizardStore } from '../../stores/analysisWizardStore';
 import { useAnalyze, fetchAnalyzePackageZip, useImportAnalysis } from '../../api';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { showErrorToast } from '../../utils/toast';
+import { useZipDownload } from '../useZipDownload';
 import { toaster } from '../../components/ui/toaster';
-import { chunk } from '../../utils/array';
+import { runInChunks } from '../../utils/array';
 import { ANALYZE_CHUNK } from '../../constants';
-import { formatAiUsage } from '../../utils/format';
-import type { AnalyzedListing } from '../../types';
+import { formatAiUsage, sumAiUsage } from '../../utils/format';
 
 /**
  * Логіка кроку 2 (Пошук/Аналіз): запуск LLM-аналізу за обраними критеріями.
@@ -17,11 +17,11 @@ import type { AnalyzedListing } from '../../types';
 export function useAnalysisMatching(searchId: number, effectiveIds: number[]) {
   const { mode, accumulated, setAccumulated, setStep, setRunModel } = useAnalysisWizardStore();
 
-  const [showMatchAssistant, setShowMatchAssistant] = useState(false);
-  const [zipDownloading, setZipDownloading] = useState(false);
   const [analyzeProgress, setAnalyzeProgress] = useState<{ done: number; total: number } | null>(null);
 
   const analyze = useAnalyze();
+  // Після завантаження пакета показуємо помічник ручного режиму (вставка відповідей).
+  const zip = useZipDownload(() => fetchAnalyzePackageZip(searchId, mode, effectiveIds));
   const importAnalysis = useImportAnalysis();
 
   const model = useSettingsStore.getState().analysisModel;
@@ -36,26 +36,19 @@ export function useAnalysisMatching(searchId: number, effectiveIds: number[]) {
     }
     // Модель попереднього прогону не має «прилипнути» до результатів цього (упалого) прогону.
     setRunModel(null);
-    const chunks = chunk(effectiveIds, ANALYZE_CHUNK);
-    setAnalyzeProgress({ done: 0, total: effectiveIds.length });
-    let acc: AnalyzedListing[] = [];
-    const errors: string[] = [];
-    const usage = { requests: 0, cost: 0 };
-    let runModel: string | null = null;
+    const total = effectiveIds.length;
+    setAnalyzeProgress({ done: 0, total });
     try {
-      let done = 0;
-      for (const ids of chunks) {
-        const res = await analyze.mutateAsync({ searchId, mode, ids, model, reasoning, engine, threshold });
-        acc = [...acc, ...res.results];
-        errors.push(...res.errors);
-        if (res.usage) {
-          usage.requests += res.usage.requests;
-          usage.cost += res.usage.cost;
-        }
-        runModel = res.model ?? runModel;
-        done += ids.length;
-        setAnalyzeProgress({ done, total: effectiveIds.length });
-      }
+      const responses = await runInChunks(
+        effectiveIds,
+        ANALYZE_CHUNK,
+        (ids) => analyze.mutateAsync({ searchId, mode, ids, model, reasoning, engine, threshold }),
+        (done) => setAnalyzeProgress({ done, total }),
+      );
+      const acc = responses.flatMap((r) => r.results);
+      const errors = responses.flatMap((r) => r.errors);
+      const usage = sumAiUsage(responses);
+      const runModel = responses.reduce<string | null>((last, r) => r.model ?? last, null);
       setAccumulated(acc);
       setRunModel(runModel);
       if (engine === 'jev') toaster.create({ type: 'info', title: formatAiUsage(usage) });
@@ -74,20 +67,12 @@ export function useAnalysisMatching(searchId: number, effectiveIds: number[]) {
     }
   }
 
-  async function downloadZipPackage() {
+  function downloadZipPackage() {
     if (effectiveIds.length === 0) {
       toaster.create({ type: 'error', title: 'Немає оголошень для аналізу' });
       return;
     }
-    setZipDownloading(true);
-    try {
-      await fetchAnalyzePackageZip(searchId, mode, effectiveIds);
-      setShowMatchAssistant(true);
-    } catch (err) {
-      showErrorToast('Не вдалося підготувати ZIP-пакет', err);
-    } finally {
-      setZipDownloading(false);
-    }
+    void zip.download();
   }
 
   function handleImportMatching(raw: string) {
@@ -109,8 +94,8 @@ export function useAnalysisMatching(searchId: number, effectiveIds: number[]) {
   }
 
   return {
-    showMatchAssistant,
-    zipDownloading,
+    showMatchAssistant: zip.downloaded,
+    zipDownloading: zip.downloading,
     analyzeProgress,
     runAutoAnalyze,
     downloadZipPackage,

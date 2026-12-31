@@ -22,6 +22,7 @@ import { ScanPlanReportDialog } from './action-panel/ScanPlanReportDialog';
 import { useSearchActionPanel } from '../../hooks/useSearchActionPanel';
 import { DEEP_SCAN_SECONDS_PER_REQUEST } from '../../constants';
 import { parsePriceRange, formatPriceRange } from '../../utils/format';
+import { describeDeepScanConfirm } from '../../utils/scanRun';
 import type { Search } from '../../types';
 import { useSettingsStore } from '../../stores/settingsStore';
 
@@ -49,10 +50,7 @@ export function SearchActionPanel({ search }: Props) {
     lastScan,
     verifyCandidates,
     visibleTotal,
-    willSplit,
-    deepScanBuckets,
-    deepScanRequests,
-    deepScanMinutes,
+    deepScan,
     startDeepScan,
     runScan,
     stopScan,
@@ -112,10 +110,7 @@ export function SearchActionPanel({ search }: Props) {
               isScanning={isScanning}
               scanKind={scanKind}
               verifyCandidates={verifyCandidates}
-              willSplit={willSplit}
-              deepScanBuckets={deepScanBuckets}
-              deepScanRequests={deepScanRequests}
-              deepScanMinutes={deepScanMinutes}
+              deepScan={deepScan}
               onRunQuickScan={() => runScan(false)}
               onStartDeepScan={startDeepScan}
               onRunVerifyPass={runVerifyPass}
@@ -136,11 +131,7 @@ export function SearchActionPanel({ search }: Props) {
         open={confirmDeepOpen}
         onOpenChange={setConfirmDeepOpen}
         title="Запустити глибокий скан?"
-        description={
-          willSplit
-            ? `Пошук великий (${visibleTotal!.toLocaleString('uk-UA')} на OLX) — скан розіб'є його на ~${deepScanBuckets} цінових діапазони, ~${deepScanRequests} запитів з паузами (~${deepScanMinutes} хв). Продовжити?`
-            : `Глибокий скан зробить до ~${deepScanRequests} запитів до OLX з паузами (~${deepScanMinutes} хв) і додасть у базу оголошення з глибини видачі. Продовжити?`
-        }
+        description={describeDeepScanConfirm(visibleTotal)}
         confirmLabel="Сканувати"
         onConfirm={(skipNextTime) => {
           if (skipNextTime) useSettingsStore.getState().setSkipDeepScanConfirm(true);

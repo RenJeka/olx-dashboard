@@ -8,18 +8,20 @@ import {
   DialogHeader,
   DialogRoot,
   DialogTitle,
-} from '../ui/dialog';
+} from './ui/dialog';
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  searchName: string;
+  title: string;
+  /** Що станеться з пов'язаними даними. */
+  description: string;
   isPending: boolean;
   onConfirm: () => void;
 }
 
-/** Alert-діалог підтвердження видалення пошуку (каскадно видаляє оголошення/історію цін). */
-export function SearchDeleteDialog({ open, onOpenChange, searchName, isPending, onConfirm }: Props) {
+/** Alert-діалог підтвердження видалення: «Скасувати» / «Видалити»; діалог закриває викликач після успіху. */
+export function ConfirmDeleteDialog({ open, onOpenChange, title, description, isPending, onConfirm }: Props) {
   return (
     <DialogRoot
       role="alertdialog"
@@ -32,13 +34,10 @@ export function SearchDeleteDialog({ open, onOpenChange, searchName, isPending, 
       <DialogContent>
         <DialogCloseTrigger />
         <DialogHeader>
-          <DialogTitle>Видалити пошук «{searchName}»?</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <Text>
-            Усі збережені оголошення та історія цін для цього пошуку також будуть видалені
-            безповоротно.
-          </Text>
+          <Text>{description}</Text>
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

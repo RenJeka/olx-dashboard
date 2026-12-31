@@ -1,24 +1,6 @@
-import type { InValue } from '@libsql/client';
-import { db, dbAll } from '../db/db.js';
-import type { RawListing } from '../types.js';
-
-interface CandidateRow {
-  id: number;
-  miss_count: number;
-  status: string;
-  status_source: string;
-  note: string | null;
-}
+import type { CoverageCandidate, CoverageMiss, RawListing } from '../types.js';
 
 const COVERAGE_NOTE_PREFIX = 'auto-disabled: coverage miss_count=';
-
-// Гілка «промах без disable» чіпає ЛИШЕ miss_count — status/note не змінюються, тож не
-// тягнемо їх у SET (інакше перезапис індексу idx_listings_search_status на кожному інкременті).
-const UPDATE_CANDIDATE_SQL = 'UPDATE listings SET miss_count = ? WHERE id = ?';
-// Гілка disable додатково перезаписує olx_status='inactive' — щоб колонка «Активність» у
-// таблиці була чесною (інакше лишалося б застигле 'active' від останнього скану, що бачив
-// оголошення). docs/plans/old/honest-olx-status.md.
-const UPDATE_DISABLED_SQL = `UPDATE listings SET miss_count = ?, status = 'disabled', note = ?, olx_status = 'inactive' WHERE id = ?`;
 
 /**
  * Ідемпотентно дописує маркер причини у note (патерн olx_status-disable з normalizer.ts).
@@ -33,77 +15,27 @@ function appendCoverageNote(note: string | null, threshold: number): string {
 }
 
 /**
- * Вікно покриття (CLAUDE.md / docs/plans/old/coverage-window-fix.md). Викликається ПІСЛЯ
- * upsertListings, лише для ПОВНИХ успішних GraphQL-сканів (не fallback, не часткових).
- *
- * Вісь вікна — `last_refresh_at` (дата підняття): OLX сортує видачу за
- * last_refresh_time DESC (запити передають sort_by=created_at:desc — verified live
- * 2026-06-12, docs/olx-api.md §2), тому покритий діапазон — [refresh останнього
- * отриманого; now]. posted_at (= created_time) для цього НЕпридатний: «підняті» старі
- * оголошення йдуть угорі видачі і розтягують вікно на роки (інцидент 2026-06-12,
- * 395 хибних disable).
- *
- * windowFloor = lastRefreshAt ОСТАННЬОГО елемента fetched (низ останньої сторінки;
- * не min() — промо-вкраплення поза порядком розтягнули б вікно) — або null, якщо
- * `exhausted` (видачу вичерпано, вікно = вся видача). Немає осі (порожній fetched
- * без exhausted, не-GraphQL дані) → прохід пропускається.
- *
- * Кандидати: рядки цього search зі status != 'disabled', відсутні у `fetched`,
- * і (windowFloor IS NULL OR last_refresh_at >= windowFloor). NULL-refresh — старі рядки
- * і «хвіст» за вікном пагінації — при невичерпаній видачі в кандидати не потрапляють (їх
- * перевіряє verify); при exhausted кандидати й вони: повна видача — сама доказ (S10, 2026-10-04).
- * Їм miss_count += 1; при miss_count >= `threshold` і (status_source='auto' OR
- * status='rejected') → status='disabled', olx_status='inactive' + маркер у note
- * (прозорість причини). `threshold` залежить від глибини скану: глибокий скан бачить усю
- * видачу, тож 1 промах — достатній доказ смерті; звичайний (≤3 запити) бачить лише верхівку,
- * тож дефолт 2 як буфер проти дрижання видачі (scanner.ts передає deep?1:2).
+ * Вісь вікна покриття (docs/business-rules.md, CLAUDE.md): нижня межа — lastRefreshAt ОСТАННЬОГО елемента
+ * `fetched` (низ останньої сторінки; не min() — промо-вкраплення поза порядком розтягнули б вікно) або `null`,
+ * якщо `exhausted` (видачу вичерпано, вікно = вся видача). `undefined` — осі немає (порожній fetched без
+ * exhausted, не-GraphQL дані): вердикти неможливі, прохід пропускається.
  */
-export async function applyScanStatuses(
-  searchId: number,
-  fetched: RawListing[],
-  exhausted: boolean,
-  threshold = 2,
-): Promise<{ disabled_count: number }> {
-  let windowFloor: string | null = null;
+export function coverageWindowFloor(fetched: RawListing[], exhausted: boolean): string | null | undefined {
+  if (exhausted) return null;
+  const lastItem = fetched[fetched.length - 1];
+  return lastItem?.lastRefreshAt ?? undefined;
+}
 
-  if (!exhausted) {
-    const lastItem = fetched[fetched.length - 1];
-    windowFloor = lastItem?.lastRefreshAt ?? null;
-    // Без осі покриття (порожня видача чи дані без refresh-дат) вердикти неможливі.
-    if (windowFloor === null) return { disabled_count: 0 };
-  }
-
-  const fetchedIds = fetched.map((item) => item.olxId);
-
-  // Динамічні WHERE (наявність windowFloor / fetchedIds) будуємо як SQL+args наперед.
-  let candidatesSql: string;
-  let candidatesArgs: (number | string)[];
-  if (fetchedIds.length === 0) {
-    candidatesSql =
-      windowFloor === null
-        ? `SELECT id, miss_count, status, status_source, note FROM listings
-           WHERE search_id = ? AND status != 'disabled'`
-        : `SELECT id, miss_count, status, status_source, note FROM listings
-           WHERE search_id = ? AND status != 'disabled' AND last_refresh_at >= ?`;
-    candidatesArgs = windowFloor === null ? [searchId] : [searchId, windowFloor];
-  } else {
-    const placeholders = fetchedIds.map(() => '?').join(',');
-    candidatesSql =
-      windowFloor === null
-        ? `SELECT id, miss_count, status, status_source, note FROM listings
-           WHERE search_id = ? AND status != 'disabled' AND olx_id NOT IN (${placeholders})`
-        : `SELECT id, miss_count, status, status_source, note FROM listings
-           WHERE search_id = ? AND status != 'disabled' AND olx_id NOT IN (${placeholders}) AND last_refresh_at >= ?`;
-    candidatesArgs =
-      windowFloor === null ? [searchId, ...fetchedIds] : [searchId, ...fetchedIds, windowFloor];
-  }
-
-  // Кандидати читаються одним SELECT; усі UPDATE-и збираються в JS і пишуться ОДНИМ
-  // db.batch (атомарно, як транзакція) — без N мережевих round-trip на кожен рядок (Turso).
-  const candidates = await dbAll<CandidateRow>(candidatesSql, candidatesArgs);
-
+/**
+ * Рішення вікна покриття для кандидатів: кожному miss_count + 1; при miss_count ≥ `threshold` і
+ * (status_source='auto' OR status='rejected') — disable з маркером причини в note.
+ */
+export function decideCoverageMisses(
+  candidates: CoverageCandidate[],
+  threshold: number,
+): { misses: CoverageMiss[]; disabledCount: number } {
   let disabledCount = 0;
-  const statements: { sql: string; args: InValue[] }[] = [];
+  const misses: CoverageMiss[] = [];
   for (const candidate of candidates) {
     const missCount = candidate.miss_count + 1;
     const becomesDisabled =
@@ -112,15 +44,10 @@ export async function applyScanStatuses(
 
     if (becomesDisabled) {
       disabledCount++;
-      statements.push({
-        sql: UPDATE_DISABLED_SQL,
-        args: [missCount, appendCoverageNote(candidate.note, threshold), candidate.id],
-      });
+      misses.push({ id: candidate.id, missCount, disableNote: appendCoverageNote(candidate.note, threshold) });
     } else {
-      statements.push({ sql: UPDATE_CANDIDATE_SQL, args: [missCount, candidate.id] });
+      misses.push({ id: candidate.id, missCount, disableNote: null });
     }
   }
-
-  if (statements.length > 0) await db.batch(statements, 'write');
-  return { disabled_count: disabledCount };
+  return { misses, disabledCount };
 }

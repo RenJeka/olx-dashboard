@@ -372,7 +372,7 @@ fallback (див. нижче).
   запиту, цінові бакети (ширина сегмента ∝ ширині цінового діапазону, інтенсивність ∝
   кількості оголошень — компонент `ScanPlanReportDialog.tsx`), ETA
   (`remainingRequests × DEEP_SCAN_SECONDS_PER_REQUEST`) і вибіркову оцінку `estimatedNew`
-  (із `page0` кожного бакету проти БД, `normalizer.selectKnownOlxIds`).
+  (із `page0` кожного бакету проти БД, `db/repos/listings.ts` → `selectKnownOlxIds`).
 - **Кешування плану:** оскільки застосунок single-user/локальний, повний внутрішній
   `SplitPlan[]` (з `page0`) кешується в пам'яті процесу (`Map<planToken, …>`, TTL 30 хв,
   `randomUUID()`) — фронту повертається лише легкий DTO з токеном. Прострочений/невідомий
@@ -577,7 +577,7 @@ GET <listing.url>
 > **НЕ змінює** — щоб не затирати останнє відоме значення гіршим. Слід спроби — у `note`/`last_seen_at`.
 
 Self-healing: повернення оголошення у GraphQL-видачу живим перезаписує `inactive`/`removed`
-назад на `active` (`normalizer.ts`, `olx_status = COALESCE(excluded.olx_status, olx_status)`)
+назад на `active` (`db/repos/listings.ts`, `olx_status = COALESCE(excluded.olx_status, olx_status)`)
 + auto-reactivate. Точна причина disable завжди є в `note` (`coverage miss_count=N` /
 `verify http=410` / `olx_status=<значення>`).
 

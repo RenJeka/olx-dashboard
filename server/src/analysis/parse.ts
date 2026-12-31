@@ -4,23 +4,7 @@ import type { AnalyzedListing, CriterionGroup, GroupSuggestion, MatchedItem } fr
 import { aliasMap, phraseKey } from './criteria.js';
 import { MAX_CRITERIA, MAX_SYNONYMS } from './constants.js';
 import { evidenceConfirmed } from './text.js';
-
-/** Знімає ```json … ``` обгортку (ручні вставки часто з нею). */
-function stripCodeFence(text: string): string {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced ? (fenced[1] as string).trim() : trimmed;
-}
-
-/** Дістає перший JSON-обʼєкт/масив із тексту (на випадок зайвих слів навколо). */
-function extractJson(text: string): string {
-  const stripped = stripCodeFence(text);
-  const firstBrace = stripped.search(/[[{]/);
-  if (firstBrace === -1) return stripped;
-  const lastBrace = Math.max(stripped.lastIndexOf(']'), stripped.lastIndexOf('}'));
-  if (lastBrace <= firstBrace) return stripped;
-  return stripped.slice(firstBrace, lastBrace + 1);
-}
+import { extractJson, unwrapList } from './json.js';
 
 function normalizeCriterion(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
@@ -65,25 +49,18 @@ export function excludeOppositeCriteria(criteria: string[], opposite: CriterionG
 }
 
 /**
- * Парс відповіді генерації критеріїв: приймає масив рядків АБО {criteria:[...]}.
- * Нормалізує, дедуплікує (case-insensitive), відкидає порожні, обрізає до `limit` (типово MAX_CRITERIA).
+ * Список рядків із відповіді LLM: голий масив АБО `{[key]: [...]}`. Нормалізує, дедуплікує (case-insensitive),
+ * відкидає порожні й нерядкові, обрізає до `limit`. `label` — що саме розбираємо (для тексту помилки).
  */
-export function parseCriteriaResponse(raw: string, limit = MAX_CRITERIA): string[] {
+function parseStringList(raw: string, key: string, label: { short: string; plural: string }, limit: number): string[] {
   let data: unknown;
   try {
     data = JSON.parse(extractJson(raw));
   } catch {
-    throw new Error('Не вдалося розпарсити відповідь як JSON (критерії)');
+    throw new Error(`Не вдалося розпарсити відповідь як JSON (${label.short})`);
   }
-
-  let list: unknown[];
-  if (Array.isArray(data)) {
-    list = data;
-  } else if (data && typeof data === 'object' && Array.isArray((data as { criteria?: unknown }).criteria)) {
-    list = (data as { criteria: unknown[] }).criteria;
-  } else {
-    throw new Error('Очікувався масив критеріїв або {criteria: [...]}');
-  }
+  const list = unwrapList(data, key);
+  if (!list) throw new Error(`Очікувався масив ${label.plural} або {${key}: [...]}`);
 
   const seen = new Set<string>();
   const result: string[] = [];
@@ -91,49 +68,23 @@ export function parseCriteriaResponse(raw: string, limit = MAX_CRITERIA): string
     if (typeof item !== 'string') continue;
     const norm = normalizeCriterion(item);
     if (!norm) continue;
-    const key = norm.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const itemKey = norm.toLowerCase();
+    if (seen.has(itemKey)) continue;
+    seen.add(itemKey);
     result.push(norm);
     if (result.length >= limit) break;
   }
   return result;
 }
 
-/**
- * Парс відповіді генерації синонімів: приймає масив рядків АБО {synonyms:[...]}.
- * Нормалізує, дедуплікує (case-insensitive), відкидає порожні, обрізає до MAX_SYNONYMS.
- */
+/** Парс відповіді генерації критеріїв: масив рядків АБО {criteria:[...]}, до `limit` (типово MAX_CRITERIA). */
+export function parseCriteriaResponse(raw: string, limit = MAX_CRITERIA): string[] {
+  return parseStringList(raw, 'criteria', { short: 'критерії', plural: 'критеріїв' }, limit);
+}
+
+/** Парс відповіді генерації синонімів: масив рядків АБО {synonyms:[...]}, до MAX_SYNONYMS. */
 export function parseSynonymsResponse(raw: string): string[] {
-  let data: unknown;
-  try {
-    data = JSON.parse(extractJson(raw));
-  } catch {
-    throw new Error('Не вдалося розпарсити відповідь як JSON (синоніми)');
-  }
-
-  let list: unknown[];
-  if (Array.isArray(data)) {
-    list = data;
-  } else if (data && typeof data === 'object' && Array.isArray((data as { synonyms?: unknown }).synonyms)) {
-    list = (data as { synonyms: unknown[] }).synonyms;
-  } else {
-    throw new Error('Очікувався масив синонімів або {synonyms: [...]}');
-  }
-
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const item of list) {
-    if (typeof item !== 'string') continue;
-    const norm = normalizeCriterion(item);
-    if (!norm) continue;
-    const key = norm.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(norm);
-    if (result.length >= MAX_SYNONYMS) break;
-  }
-  return result;
+  return parseStringList(raw, 'synonyms', { short: 'синоніми', plural: 'синонімів' }, MAX_SYNONYMS);
 }
 
 /**
@@ -151,11 +102,7 @@ export function parseGroupSuggestions(raw: string, groups: CriterionGroup[]): Gr
     throw new Error('Не вдалося розпарсити відповідь як JSON (групування)');
   }
 
-  const list: unknown[] = Array.isArray(data)
-    ? data
-    : data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items)
-      ? (data as { items: unknown[] }).items
-      : [];
+  const list = unwrapList(data, 'items') ?? [];
 
   const known = aliasMap(groups);
   const order = new Map(groups.map((g, i) => [phraseKey(g.name), i]));
@@ -213,14 +160,7 @@ export function parseMatchingResponse(
     throw new Error('Не вдалося розпарсити відповідь як JSON (matching)');
   }
 
-  const arr: unknown[] = Array.isArray(data)
-    ? data
-    : data && typeof data === 'object' && Array.isArray((data as { results?: unknown }).results)
-      ? (data as { results: unknown[] }).results
-      : [];
-  if (!Array.isArray(arr)) {
-    throw new Error('Очікувався масив [{id, items}]');
-  }
+  const arr = unwrapList(data, 'results') ?? [];
 
   const allowedMap = aliasMap(groups);
 

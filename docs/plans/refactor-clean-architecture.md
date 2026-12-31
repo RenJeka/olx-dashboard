@@ -1,6 +1,6 @@
 # Рефакторинг: прагматична чиста архітектура
 
-> **Статус:** 🟢 активний · виконано фази 0–4, 7, 8.1–8.2 (2026-10-22) · фази 5–6 (сканер, скрейпер) і 7.4 відкладено рішенням людини · ручні test-cases в UI людина не проходила
+> **Статус:** ✅ виконано (2026-12-15) · фази 0–4, 7, 8.1–8.3 (2026-10-22/23), фази 5–6 (сканер, скрейпер) — 2026-12-15 · 7.4 відкладено рішенням людини · ручні test-cases 7–9 (живі скани) не проходили — для людини; решту ручних test-cases в UI людина теж не проходила
 
 ## Контекст
 
@@ -56,13 +56,13 @@ errors.ts      NotFoundError / BadRequestError / ConflictError → один об
 | `server/src/services/{searches,projects,listings,logs}.ts` | створити | фази 2–3 |
 | `server/src/routes/*.ts`, `routes/analysis/*.ts` | спростити до HTTP | після своїх сервісів |
 | `src/analysis/baseCriteriaRemap.ts` (новий) | створити (use-case з маршруту) | фаза 4 |
-| `src/scanner/planCache.ts` (новий) | створити (з `analyzeScan.ts`) | фаза 5 |
-| `server/src/scanner/analyzeScan.ts`, `fetchOrchestrator.ts` | прибрати дубль циклу | фаза 5 |
-| `server/src/scraper/normalizer.ts` | лишити чистий розбір; upsert → `db/repos/listings.ts` | фаза 6 |
-| `server/src/scraper/statusEngine.ts`, `refilter.ts` | чисті рішення лишити; запис → репозиторій/сервіс | фаза 6 |
+| `src/scanner/planCache.ts` (новий) | ✅ створено (з `analyzeScan.ts`) | фаза 5 |
+| `server/src/scanner/analyzeScan.ts`, `fetchOrchestrator.ts` | ✅ спільні цеглини циклу варіантів (не єдиний цикл — див. 5.2) | фаза 5 |
+| `server/src/scraper/normalizer.ts` | ✅ чистий розбір і `planListingWrites`; SQL → `db/repos/listings.ts`, запис → `scanner/listingWrites.ts` | фаза 6 |
+| `server/src/scraper/statusEngine.ts`, `refilter.ts` | ✅ чисті рішення лишились; запис → `db/repos/listings.ts`; `refilter.ts` → `services/refilter.ts` | фаза 6 |
 | `server/src/cli/*.ts` | перенести CLI-скрипти | фаза 1 |
 | `server/package.json` | шляхи CLI-скриптів | фаза 1 |
-| `check-layers.mjs` (новий, у `scripts/`), `package.json` (`check`) | створити перевірку шарів | фаза 1 |
+| `check-layers.mjs` (новий, у `scripts/`), `package.json` (`check`) | створити перевірку шарів; ✅ строгий за замовчуванням (6.5) | фаза 1 |
 | `web/src/...` (5 файлів W1) | розрізати на підкомпоненти/хуки | фаза 7 |
 | `docs/architecture.md`, `docs/structure.md`, `AGENTS.md` («Конвенції»), `docs/development.md` | оновити | кожна фаза + фаза 8 |
 
@@ -151,26 +151,68 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
 
 ### Фаза 5. Сканер
 
-- [ ] 5.1 `scanner/planCache.ts`: `planCache`, TTL, `isPlanCached`, `isAnalysisFresh`, очищення.
-- [ ] 5.2 Прибрати дубль A4: спільний цикл варіантів у `fetchOrchestrator.ts` з параметром «як отримати один
+- [x] 5.1 `scanner/planCache.ts`: `planCache`, TTL, `isPlanCached`, `isAnalysisFresh`, очищення (+ `cachePlans` — новий
+      токен, `takeCachedPlan` — одноразово забрати план свого пошуку).
+- [x] 5.2 Прибрати дубль A4: спільний цикл варіантів у `fetchOrchestrator.ts` з параметром «як отримати один
       варіант» (звичайний fetch / за планом). `runDeepScanFromPlan` лише готує план і викликає спільний цикл.
       Тексти warning/notes і прогрес (`stage`, `subDone`) — байт-у-байт як зараз.
-- [ ] 5.3 SQL з `verifyScan.ts`, `scanRunLifecycle.ts`, `scanFinalize.ts`, `searchLoader.ts`, `analyzeScan.ts` →
-      `db/repos/{scanRuns,listings,searches}.ts`.
-- [ ] Verify: тести фази 0.3 + `fetchOrchestrator`, `scanFinalize`, `scanRunLifecycle`, `verifyScan` зелені;
-      test-cases 7–8 (звичайний і глибокий скан — живі запити до OLX, ввічливо: по одному).
+      **Рішення (2026-12-15): лише спільні шматки, без одного циклу з параметром.** Один цикл потребував би
+      п'яти перемикачів, кожен під одного викликача: формула прогресу (кумулятивний `maxTotal` проти наперед
+      порахованого `plannedTotal` і «Підготовка…»), перевірка «Зупинити» на початку варіанта (лише план), обробка
+      одного варіанта (звичайний делегує `fetchWithFallback` без multi-query-нот, план — ні; лише план бере
+      `visibleTotalCount` і ставить `partial` за warning), журнал збою (`variant` / `plan-variant`, інший об'єкт
+      помилки й поля) і власний HTML-fallback плану — це прапорці «хто питає» (`development.md` §8). Винесено в
+      `fetchOrchestrator.ts`: `multiQueryNote`, `UNION_COVERAGE_NOTE`, `variantStage` (етап «Синонім/Аналіз «…»
+      (i/n) · …»), `pauseBetweenVariants` (пауза й її етап — три цикли, разом з аналізом), `MergedVariants`
+      (злиття по `olxId` + лічильники). Тексти й прогрес закріплено тестами `scanProgress.test.ts` і
+      `variantLoop.test.ts`; запис SQL/прогресу/журналу сценаріїв до і після — без розбіжностей.
+- [x] 5.3 SQL з `verifyScan.ts`, `scanRunLifecycle.ts`, `scanFinalize.ts`, `searchLoader.ts`, `analyzeScan.ts` →
+      `db/repos/{scanRuns,listings,searches}.ts`. Тексти SQL — дослівно (включно з пробілами); `runVerify` перевіряє
+      пошук наявним `searchExists` (той самий `SELECT id FROM searches WHERE id = ?`); у сканері — лише рішення,
+      тексти нот і розбір JSON пошуку (`loadSearch`).
+- [x] Попутні виправлення (окремі коміти `fix`): **B2** — збій `INSERT INTO scan_runs` у `withScanRun` лишав
+      abort-прапорець пошуку (`isAnyScanRunning()` → `true`, `POST /api/categories/collect` → 409 до перезапуску) —
+      тепер прапорець знімається, тест у `scanRunLifecycle.test.ts`. **B4 + R2** — `POST /scan` і `/scan/analyze`
+      для невідомого пошуку відповідали 500, тепер 404 (`requireScanSearch` → `NotFoundError`, той самий текст
+      «Search N не знайдено»); застарілий план — `GoneError` (`PLAN_STALE_ERROR`) замість пошуку «застарів» у тексті;
+      scan/analyze/run-plan/verify у `routes/searches.ts` — один хелпер `runScanRoute` (`HttpError` → свій код,
+      інше → 500). Тести 404 — у `routes/searches.test.ts`.
+- [x] Verify (автоматично): тести фази 0.3 + `fetchOrchestrator`, `scanFinalize`, `scanRunLifecycle`, `verifyScan`,
+      `scanProgress`, `analyzeScan`, `searchLoader`, `variantLoop` зелені; запис SQL (тексти, аргументи, порядок,
+      batch-і) і прогресу сценаріїв скану/аналізу/плану/verify до і після кожного кроку — без розбіжностей (крім
+      класу/коду помилки в B4).
+- [ ] test-cases 7–8 (звичайний і глибокий скан — живі запити до OLX, ввічливо: по одному) — для людини.
 
 ### Фаза 6. Скрейпер без БД
 
-- [ ] 6.1 `normalizer.ts`: чистий розбір (`parsePrice`, дати, `hasBusinessChange`) лишається; `upsertListings`,
+- [x] 6.1 `normalizer.ts`: чистий розбір (`parsePrice`, дати, `hasBusinessChange`) лишається; `upsertListings`,
       `loadExistingByOlxId`, `selectKnownOlxIds` → `db/repos/listings.ts` (статементи й батчі — ті самі).
-- [ ] 6.2 `statusEngine.ts`: функція «які статуси змінити» (чиста) + запис через репозиторій одним атомарним
-      `db.batch` (як зараз — неідемпотентне `miss_count + 1`).
-- [ ] 6.3 `refilter.ts` → `services/` (читання/запис через репозиторій), правила фільтрів лишаються в `localFilters.ts`.
-- [ ] 6.4 `parseBullets` (A8) → спільний модуль без залежності `scraper → analysis`.
-- [ ] 6.5 `check-layers.mjs` → строгий режим.
-- [ ] Verify: `normalizer.test.ts`, `statusEngine.test.ts`, `refilter.test.ts`, `localFilters.test.ts` зелені;
-      test-cases 7, 9.
+      Зроблено так: рішення upsert-у — чиста `planListingWrites` у `normalizer.ts` (нормалізація, new_count,
+      filtered_out, «UPSERT чи touch»); SQL (`UPSERT_SQL`, touch, `loadExistingByOlxId`, `selectKnownOlxIds`,
+      `writeScannedListings`) — у `db/repos/listings.ts`; сам `upsertListings` (читання фільтрів → наявні рядки →
+      рішення → запис → скидання кешу тексту) — у `scanner/listingWrites.ts`, бо поєднує репозиторій, кеш і
+      правила фільтрів, а `db/` не має знати про домен. Типи рядка й параметрів — `types/listings.ts`.
+      Тести upsert лишились у `normalizer.test.ts` (змінено лише імпорт).
+- [x] 6.2 `statusEngine.ts`: функція «які статуси змінити» (чиста) + запис через репозиторій одним атомарним
+      `db.batch` (як зараз — неідемпотентне `miss_count + 1`). Чисті `coverageWindowFloor` і `decideCoverageMisses`
+      лишились у `statusEngine.ts`; `listCoverageCandidates` (той самий SELECT із 4 варіантів WHERE) і
+      `applyCoverageMisses` (один `db.batch(…, 'write')`) — у `db/repos/listings.ts`; `applyScanStatuses` — у
+      `scanner/listingWrites.ts`. Атомарність закріплено тестом (усі UPDATE-и одним batch навіть понад `BATCH_CHUNK`;
+      збій batch → жоден `miss_count` не змінено).
+- [x] 6.3 `refilter.ts` → `services/` (читання/запис через репозиторій), правила фільтрів лишаються в
+      `localFilters.ts`. → `services/refilter.ts`: читає `getLocalFiltersText`/`listRefilterRows`, пише
+      `updateFilteredOut` (той самий `UPDATE` через `dbBatchChunked`); тест переїхав разом із файлом (змінено лише
+      шлях імпорту).
+- [x] 6.4 `parseBullets` (A8) → спільний модуль без залежності `scraper → analysis`. → `server/src/bullets.ts`
+      (`BULLET_PREFIX`, `parseBullets`, `formatBullets`, `appendBullets` — пара формату pros/cons разом);
+      `scraper/` тепер заборонено імпортувати `analysis/` у `check-layers.mjs`. Поведінку закріплено
+      `bullets.test.ts` (спершу на старому місці).
+- [x] 6.5 `check-layers.mjs` → строгий режим. → строгий за замовчуванням (порушення → вихід 1, отже
+      `npm run check` і CI падають); `--report` — лише звіт, `--strict` прийнято як no-op для сумісності.
+      Порушень: 0 (на старті фази 5 — 8).
+- [x] Verify (автоматично): `normalizer.test.ts`, `statusEngine.test.ts`, `refilter.test.ts`, `localFilters.test.ts`,
+      `bullets.test.ts` зелені; запис SQL upsert-у, вікна покриття й перерахунку `filtered_out` — без розбіжностей.
+- [ ] test-cases 7, 9 (живий скан і статуси після нього) — для людини.
 
 ### Фаза 7. Фронтенд — тактичні розрізи
 
@@ -201,7 +243,8 @@ test-cases фази) → оновити `architecture.md`/`structure.md` → PR 
       `olx-api.md` → посилання на константу, `development.md` (`layers:check`), поле `source` двох інструкцій без PR/хеша
       (рішення людини → `rules.md` п. 2); `current.md` — у закритті сесії. Журнал `olx-api.md` §6 не чіпали (історія).
 - [ ] 8.4 План → ✅, `git mv` у `docs/plans/old/` — лише після фаз 5–6 (або рішення людини їх закрити). Тоді ж
-      оновити посилання на план в `AGENTS.md` і `architecture.md` (§4) — вони не історичні.
+      оновити посилання на план в `AGENTS.md` і `architecture.md` (§4) — вони не історичні. Статус ✅ поставлено
+      2026-12-15; `git mv` у `old/` не робили — після ручних test-cases 7–9 людиною.
 
 ## Test-cases
 

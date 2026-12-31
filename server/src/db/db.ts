@@ -3,6 +3,7 @@ import { createClient, type InArgs, type InStatement, type ResultSet } from '@li
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chunk } from '../utils.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -72,9 +73,7 @@ export const BATCH_CHUNK = 500;
  * самий результат. Неідемпотентне (statusEngine: miss_count + 1) — одним атомарним db.batch.
  */
 export async function dbBatchChunked(statements: InStatement[]): Promise<void> {
-  for (let i = 0; i < statements.length; i += BATCH_CHUNK) {
-    await db.batch(statements.slice(i, i + BATCH_CHUNK), 'write');
-  }
+  for (const part of chunk(statements, BATCH_CHUNK)) await db.batch(part, 'write');
 }
 
 // ── Автоміграція колонок (docs/plans/old/db-auto-migrate.md) ─────────────────────

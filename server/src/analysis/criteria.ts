@@ -1,8 +1,7 @@
 // Категорії критеріїв мінусів/плюсів (docs/plans/old/criteria-categories.md): формат searches.analysis_criteria,
 // синоніми, перейменування пунктів в оголошеннях. Єдине джерело — не парсити analysis_criteria деінде.
 import type { AnalysisMode, CriteriaConfig, CriterionGroup, LocalFilters } from '../types.js';
-import { BULLET_PREFIX } from './constants.js';
-import { parseBullets } from './text.js';
+import { formatBullets, parseBullets } from '../bullets.js';
 
 /** Згортання пробілів + trim (формулювання критерію). */
 export function cleanCriterion(value: string): string {
@@ -73,6 +72,16 @@ export function enabledGroups(config: CriteriaConfig, mode: AnalysisMode): Crite
   return config[mode].filter((g) => g.enabled);
 }
 
+/** Назва й синоніми пункту. */
+export function phrasesOf(g: CriterionGroup): string[] {
+  return [g.name, ...g.aliases];
+}
+
+/** Ключі (phraseKey) усіх формулювань пунктів — назв і синонімів. */
+export function phraseKeys(groups: CriterionGroup[]): Set<string> {
+  return new Set(groups.flatMap(phrasesOf).map(phraseKey));
+}
+
 /** Мапа «формулювання (назва чи синонім, ключ phraseKey) → назва категорії». */
 export function aliasMap(groups: CriterionGroup[]): Map<string, string> {
   const map = new Map<string, string>();
@@ -90,9 +99,7 @@ export function aliasMap(groups: CriterionGroup[]): Map<string, string> {
 export function remapBullets(text: string | null, keys: Set<string>, to: string | null): string | null {
   const items = parseBullets(text);
   if (!items.some((i) => keys.has(phraseKey(i)))) return text;
-  return remapList(items, keys, to)
-    .map((i) => `${BULLET_PREFIX}${i}`)
-    .join('\n');
+  return formatBullets(remapList(items, keys, to));
 }
 
 /** Те саме для масиву рядків (local_filters.cons/pros). */

@@ -4,14 +4,13 @@ import { useCommitAnalysis } from '../../api';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { showErrorToast } from '../../utils/toast';
 import { toaster } from '../../components/ui/toaster';
-import { chunk } from '../../utils/array';
-import { COMMIT_CHUNK, MANUAL_MODEL, ANALYSIS_SOURCE } from '../../constants';
+import { MANUAL_MODEL, ANALYSIS_SOURCE } from '../../constants';
 import type { CommitItem } from '../../types';
 
 /**
  * Логіка кроку 4 (Запис): збереження верифікованих результатів аналізу в БД.
  * Керує режимом злиття (додавання до наявних або повний перезапис),
- * розбиває запис на чанки та відображає прогрес-бар.
+ * показує прогрес-бар запису порціями.
  */
 export function useAnalysisCommit(
   searchId: number,
@@ -31,19 +30,15 @@ export function useAnalysisCommit(
   async function doCommit(closeDialog: () => void) {
     setCommitProgress({ done: 0, total: commitItems.length });
     try {
-      let done = 0;
-      for (const batch of chunk(commitItems, COMMIT_CHUNK)) {
-        await commit.mutateAsync({
-          searchId,
-          mode,
-          items: batch,
-          model: apiAvailable ? (runModel ?? model) : MANUAL_MODEL,
-          source: apiAvailable ? ANALYSIS_SOURCE.API : ANALYSIS_SOURCE.IMPORT,
-          merge: mergeMode,
-        });
-        done += batch.length;
-        setCommitProgress({ done, total: commitItems.length });
-      }
+      await commit.mutateAsync({
+        searchId,
+        mode,
+        items: commitItems,
+        model: apiAvailable ? (runModel ?? model) : MANUAL_MODEL,
+        source: apiAvailable ? ANALYSIS_SOURCE.API : ANALYSIS_SOURCE.IMPORT,
+        merge: mergeMode,
+        onProgress: (done) => setCommitProgress({ done, total: commitItems.length }),
+      });
       toaster.create({
         type: 'success',
         title: `Записано в таблицю: ${commitItems.length}`,

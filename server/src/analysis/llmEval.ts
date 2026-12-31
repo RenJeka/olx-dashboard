@@ -110,7 +110,7 @@ export function mergeLabelTodo(labels: LabelEntry[], files: EvalFile[]): LabelEn
 }
 
 /** Мінус у плюсах або плюс у мінусах; нейтральне — не помилка полярності. */
-export function isWrongPolarity(mode: AnalysisMode, label: Polarity): boolean {
+function isWrongPolarity(mode: AnalysisMode, label: Polarity): boolean {
   return mode === 'cons' ? label === 'advantage' : label === 'drawback';
 }
 

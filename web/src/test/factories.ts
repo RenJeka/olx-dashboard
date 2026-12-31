@@ -2,16 +2,13 @@
 // Тести беруть дані тільки звідси — зміна типу лагодиться в одному місці.
 import type {
   AnalyzedListing,
-  AnalyzeResponse,
   CategoryOption,
+  CriterionGroup,
   Listing,
   MatchedItem,
   OlxCategoryItem,
   PickItem,
-  PickResult,
   RelevanceItem,
-  RelevanceResponse,
-  Search,
 } from '../types';
 import type { LocalFiltersFormState } from '../utils/localFilters';
 
@@ -66,34 +63,11 @@ export function makeListing(fields: Partial<Listing> = {}): Listing {
   };
 }
 
-/** Пошук: без фільтрів, синонімів і проєкту, не в архіві. */
-export function makeSearch(fields: Partial<Search> = {}): Search {
-  const id = takeId(fields.id);
-  return {
-    id,
-    name: `Пошук ${id}`,
-    query: 'iphone 13',
-    api_filters: '{}',
-    local_filters: '{}',
-    visible_total_count: null,
-    sort_order: id,
-    query_synonyms: '[]',
-    archived: 0,
-    project_id: null,
-    created_at: BASE_TIME,
-    ...fields,
-  };
-}
-
 // ── Результати AI ────────────────────────────────────────────────────────────
 
 /** Вердикт фільтра релевантності для одного оголошення. */
 export function makeRelevanceItem(fields: Partial<RelevanceItem> = {}): RelevanceItem {
   return { id: takeId(fields.id), relevant: true, reason: 'відповідає запиту', ...fields };
-}
-
-export function makeRelevanceResponse(fields: Partial<RelevanceResponse> = {}): RelevanceResponse {
-  return { results: [makeRelevanceItem()], errors: [], ...fields };
 }
 
 /** Знайдений пункт (мінус чи плюс) із підтвердженою цитатою. */
@@ -105,17 +79,16 @@ export function makeAnalyzedListing(fields: Partial<AnalyzedListing> = {}): Anal
   return { id: takeId(fields.id), items: [makeMatchedItem()], ...fields };
 }
 
-export function makeAnalyzeResponse(fields: Partial<AnalyzeResponse> = {}): AnalyzeResponse {
-  return { results: [makeAnalyzedListing()], errors: [], ...fields };
-}
-
 /** Позиція «AI Вибору». */
 export function makePickItem(fields: Partial<PickItem> = {}): PickItem {
   return { id: takeId(fields.id), rank: 1, reason: 'найкраща ціна', ...fields };
 }
 
-export function makePickResult(fields: Partial<PickResult> = {}): PickResult {
-  return { picks: [makePickItem()], summary: 'Підсумок вибору', ...fields };
+// ── Критерії (плюси й мінуси) ────────────────────────────────────────────────
+
+/** Пункт плюсів/мінусів: увімкнений, без синонімів, власний (не базовий). */
+export function makeCriterionGroup(fields: Partial<CriterionGroup> = {}): CriterionGroup {
+  return { name: 'подряпини', aliases: [], enabled: true, ...fields };
 }
 
 // ── Категорії ────────────────────────────────────────────────────────────────

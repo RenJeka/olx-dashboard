@@ -5,7 +5,6 @@ import type { CategoryNode } from '../types.js';
 import { createSearch } from '../test/db.js';
 import {
   ancestorIds,
-  descendantIds,
   pickBaseCategory,
   refreshBaseCategory,
   upsertCategories,
@@ -96,21 +95,13 @@ describe('pickBaseCategory', () => {
   });
 });
 
-describe('ancestorIds / descendantIds', () => {
+describe('ancestorIds', () => {
   it('ancestorIds — від кореня до id включно', () => {
     expect(ancestorIds(NODES, 80)).toEqual([37, 1502, 80]);
   });
 
   it('ancestorIds невідомого id → [id]', () => {
     expect(ancestorIds(NODES, 999)).toEqual([999]);
-  });
-
-  it('descendantIds — id і нащадки, без предків', () => {
-    const ids = descendantIds(NODES, 1502);
-    expect(ids).toContain(1502);
-    expect(ids).toContain(80);
-    expect(ids).not.toContain(37);
-    expect(ids).not.toContain(1506);
   });
 });
 

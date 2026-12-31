@@ -8,7 +8,7 @@ import { getSearchLocalFilters, listListingCriteria, listingCriteriaStatement } 
 import { parseLocalFilters } from '../scraper/localFilters.js';
 import type { AnalysisMode, CriterionGroup, LocalFilters } from '../types.js';
 import type { BaseDisabled } from './baseCriteria.js';
-import { cleanCriterion, phraseKey, planRemap, remapBullets, remapLocalFilters } from './criteria.js';
+import { cleanCriterion, phraseKey, phrasesOf, planRemap, remapBullets, remapLocalFilters } from './criteria.js';
 
 /** Одне об'єднання/перейменування: формулювання `from` → `to` (null — видалити). */
 export interface RemapOp {
@@ -23,12 +23,12 @@ export interface RemapStep {
 }
 
 /** Непорожні рядки з тіла запиту (формулювання критеріїв). */
-export function phraseList(value: unknown): string[] {
+function phraseList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.trim() !== '') : [];
 }
 
 /** Рядок із тіла запиту або null, якщо порожній чи не рядок. */
-export function nonEmpty(value: unknown): string | null {
+function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
@@ -120,7 +120,7 @@ function renameAliases(groups: CriterionGroup[], keys: Set<string>, target: stri
   const isHit = (a: string) => keys.has(phraseKey(a)) && phraseKey(a) !== targetKey;
   const touches = (g: CriterionGroup) => phraseKey(g.name) !== targetKey && g.aliases.some(isHit);
   if (!groups.some(touches)) return groups;
-  let targetTaken = groups.some((g) => [g.name, ...g.aliases].some((p) => phraseKey(p) === targetKey));
+  let targetTaken = groups.some((g) => phrasesOf(g).some((p) => phraseKey(p) === targetKey));
   return groups.map((g) => {
     if (!touches(g)) return g;
     const aliases: string[] = [];

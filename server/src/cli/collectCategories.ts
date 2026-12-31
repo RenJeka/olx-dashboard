@@ -2,17 +2,12 @@
 import { initDb } from '../db/db.js';
 import { collectCategories } from '../categories/collector.js';
 import { SEED_WORDS } from '../categories/seedWords.js';
+import { arg, hasFlag } from '../cliArgs.js';
 
-function parseWords(argv: string[]): string[] | null {
-  const idx = argv.indexOf('--words');
-  if (idx === -1) return null;
-  const raw = argv[idx + 1];
-  if (!raw) return [];
-  return raw.split(',').map((w) => w.trim()).filter(Boolean);
-}
-
-const custom = parseWords(process.argv.slice(2));
-const words = custom ?? SEED_WORDS;
+// `--words` без значення → порожній список (помилка нижче), без `--words` — SEED_WORDS.
+const words = hasFlag('words')
+  ? (arg('words') ?? '').split(',').map((w) => w.trim()).filter(Boolean)
+  : SEED_WORDS;
 
 if (words.length === 0) {
   console.error('Порожній список слів: npm run categories:collect -- --words "ноутбук,телефон"');

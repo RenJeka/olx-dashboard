@@ -2,10 +2,10 @@ import { Box, Button } from '@chakra-ui/react';
 import { LuRefreshCw } from 'react-icons/lu';
 import { Tooltip } from '../../ui/tooltip';
 import { SCAN_KIND_LABELS } from '../../../constants';
-import type { ScanStatus } from '../../../types';
+import type { ScanKind, ScanStatus } from '../../../types';
 
 interface Props {
-  scanKind: 'normal' | 'deep' | 'verify' | 'analyze';
+  scanKind: ScanKind;
   status: ScanStatus;
   /** Повернутись до згорнутого скану — відкриває модалку сканування. */
   onClick: () => void;
@@ -25,7 +25,7 @@ export function ScanStatusChip({ scanKind, status, onClick }: Props) {
     <Tooltip content="Повернутись до скану">
       <Button size="sm" variant="subtle" colorPalette="accent" onClick={onClick}>
         <Box as={LuRefreshCw} animation="spin 2s linear infinite" />
-        {SCAN_KIND_LABELS[scanKind] ?? scanKind} · {progress}
+        {SCAN_KIND_LABELS[scanKind]} · {progress}
       </Button>
     </Tooltip>
   );

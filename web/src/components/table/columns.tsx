@@ -18,7 +18,7 @@ import { TbBrandDaysCounter } from 'react-icons/tb';
 import { Tooltip } from '../ui/tooltip';
 import type { Listing } from '../../types';
 import { HeaderLabel } from './HeaderLabel';
-import { formatPrice, formatDate, countProsConsItems } from '../../utils/format';
+import { formatPrice, formatDate, countProsConsItems, daysSince } from '../../utils/format';
 import { StatusCell } from './StatusCell';
 import { ActivityCell } from './ActivityCell';
 import { NoteCell } from './NoteCell';
@@ -48,11 +48,7 @@ const DATE_CELL_STYLES: { bg: string; color?: string }[] = [
 
 export function getDateCellStyle(value: string | null | undefined): { bg?: string; color?: string } {
   if (!value) return {};
-  const posted = new Date(value);
-  const today = new Date();
-  posted.setHours(0, 0, 0, 0);
-  today.setHours(0, 0, 0, 0);
-  const diffDays = Math.floor((today.getTime() - posted.getTime()) / (1000 * 60 * 60 * 24));
+  const diffDays = daysSince(value, new Date());
   if (diffDays < 0 || diffDays >= DATE_CELL_STYLES.length) return {};
   return DATE_CELL_STYLES[diffDays] ?? {};
 }
@@ -161,15 +157,9 @@ export const columns = [
 
       // Заливка всієї комірки винесена на <Table.Cell> (getDateCellStyle) —
       // тут лише вміст: для «сьогодні» додаємо значок-маркер інлайн.
-      const posted = new Date(value);
-      const today = new Date();
-      posted.setHours(0, 0, 0, 0);
-      today.setHours(0, 0, 0, 0);
-      const diffDays = Math.floor((today.getTime() - posted.getTime()) / (1000 * 60 * 60 * 24));
-
       return (
         <HStack as="span" gap={1} display="inline-flex">
-          {diffDays === 0 && (
+          {daysSince(value, new Date()) === 0 && (
             <Box as="span" display="inline-flex" title="Сьогодні">
               <TbBrandDaysCounter size={14} />
             </Box>

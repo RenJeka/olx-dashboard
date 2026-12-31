@@ -1,12 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import {
   ANALYSIS_ERRORS,
-  DEFAULT_MODEL,
   DEFAULT_SAMPLE_SIZE,
   MAX_IMPORTED_CRITERIA,
   OPPOSITE_MODE,
 } from '../../analysis/constants.js';
-import { requireApiKey, requireMode, requireSearch } from '../../analysis/guards.js';
+import { requireApiKey, requireMode, requireParsed, requireSearch } from '../../analysis/guards.js';
 import {
   applyCriteriaBody,
   baseKeys,
@@ -17,13 +16,32 @@ import {
   retainAbsorbedOwn,
   serializeBaseDisabled,
 } from '../../analysis/baseCriteria.js';
-import { parseCriteriaConfig, phraseKey, serializeCriteriaConfig } from '../../analysis/criteria.js';
-import { chat } from '../../analysis/openrouter.js';
+import { parseCriteriaConfig, phraseKey, phrasesOf, serializeCriteriaConfig } from '../../analysis/criteria.js';
+import { ask } from '../../analysis/llm.js';
 import { excludeOppositeCriteria, parseCriteriaResponse, parseGroupSuggestions } from '../../analysis/parse.js';
 import { remapSearchCriteria } from '../../analysis/criteriaRemap.js';
 import { buildCriteriaPrompt, buildGroupingPrompt, pickSample } from '../../analysis/prompts.js';
-import { listAnalysisListings, updateSearchCriteria } from '../../db/repos/analysis.js';
+import { listAnalysisListings, updateSearchCriteria, type SearchRow } from '../../db/repos/analysis.js';
 import { BadRequestError, errorMessage } from '../../errors.js';
+import type { AnalysisMode, CriterionGroup } from '../../types.js';
+
+/**
+ * Промпт генерації критеріїв режиму: вибірка описів пошуку + наявні пункти (базові й власні, «не повторюй») +
+ * пункти протилежного режиму («не включай»). `opposite` — для відсіву з відповіді.
+ */
+async function criteriaPromptFor(
+  search: SearchRow,
+  mode: AnalysisMode,
+  sampleSize: number,
+  extra?: string,
+): Promise<{ prompt: string; opposite: CriterionGroup[] }> {
+  const listings = await listAnalysisListings(search.id, []);
+  const sample = pickSample(listings, sampleSize);
+  const { config } = await resolveEffectiveCriteria(search);
+  const opposite = config[OPPOSITE_MODE[mode]];
+  const descriptions = sample.map((l) => l.description ?? '');
+  return { prompt: buildCriteriaPrompt(search.name, descriptions, mode, extra, config[mode], opposite), opposite };
+}
 
 export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
   // Категорії критеріїв пошуку (docs/plans/old/criteria-categories.md; старий формат нормалізується) —
@@ -43,24 +61,11 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
     const mode = requireMode(req.body.mode);
     requireApiKey();
 
-    const listings = await listAnalysisListings(search.id, []);
-    const sample = pickSample(listings, req.body.sampleSize ?? DEFAULT_SAMPLE_SIZE);
-    const { config } = await resolveEffectiveCriteria(search);
-    const opposite = config[OPPOSITE_MODE[mode]];
-    const prompt = buildCriteriaPrompt(
-      search.name,
-      sample.map((l) => l.description ?? ''),
-      mode,
-      req.body.extra,
-      config[mode],
-      opposite,
-    );
+    const sampleSize = req.body.sampleSize ?? DEFAULT_SAMPLE_SIZE;
+    const { prompt, opposite } = await criteriaPromptFor(search, mode, sampleSize, req.body.extra);
 
     try {
-      const raw = await chat([{ role: 'user', content: prompt }], {
-        model: req.body.model ?? DEFAULT_MODEL,
-        reasoning: req.body.reasoning,
-      });
+      const raw = await ask(prompt, req.body);
       return { criteria: excludeOppositeCriteria(parseCriteriaResponse(raw), opposite) };
     } catch (err) {
       return reply.code(502).send({ error: errorMessage(err) });
@@ -79,16 +84,13 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
       if (search.base_category_id !== null && groups.length >= 2) {
         // Власний пункт, поглинутий базовим (збіг формулювань), — уже базовий: не пропонуємо.
         const locked = baseKeys((await resolveEffectiveCriteria(search)).config, mode);
-        groups = groups.filter((g) => ![g.name, ...g.aliases].some((p) => locked.has(phraseKey(p))));
+        groups = groups.filter((g) => !phrasesOf(g).some((p) => locked.has(phraseKey(p))));
       }
       if (groups.length < 2) return { groups: [] };
       requireApiKey();
 
       try {
-        const raw = await chat([{ role: 'user', content: buildGroupingPrompt(search.name, groups, mode) }], {
-          model: req.body.model ?? DEFAULT_MODEL,
-          reasoning: req.body.reasoning,
-        });
+        const raw = await ask(buildGroupingPrompt(search.name, groups, mode), req.body);
         return { groups: parseGroupSuggestions(raw, groups) };
       } catch (err) {
         return reply.code(502).send({ error: errorMessage(err) });
@@ -103,17 +105,7 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
       const search = await requireSearch(Number(req.params.id));
       const mode = requireMode(req.query.mode);
 
-      const listings = await listAnalysisListings(search.id, []);
-      const sample = pickSample(listings, DEFAULT_SAMPLE_SIZE);
-      const { config } = await resolveEffectiveCriteria(search);
-      const prompt = buildCriteriaPrompt(
-        search.name,
-        sample.map((l) => l.description ?? ''),
-        mode,
-        req.query.extra,
-        config[mode],
-        config[OPPOSITE_MODE[mode]],
-      );
+      const { prompt } = await criteriaPromptFor(search, mode, DEFAULT_SAMPLE_SIZE, req.query.extra);
       return { prompt };
     },
   );
@@ -122,14 +114,11 @@ export async function criteriaRoutes(app: FastifyInstance): Promise<void> {
   // могла попросити більше, ніж MAX_CRITERIA генерації).
   app.post<{ Params: { id: string }; Body: { mode?: string; raw?: string } }>(
     '/api/searches/:id/criteria/import',
-    async (req, reply) => {
+    async (req) => {
       await requireSearch(Number(req.params.id));
-      if (!req.body.raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
-      try {
-        return { criteria: parseCriteriaResponse(req.body.raw, MAX_IMPORTED_CRITERIA) };
-      } catch (err) {
-        return reply.code(400).send({ error: errorMessage(err) });
-      }
+      const { raw } = req.body;
+      if (!raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
+      return { criteria: requireParsed(() => parseCriteriaResponse(raw, MAX_IMPORTED_CRITERIA)) };
     },
   );
 

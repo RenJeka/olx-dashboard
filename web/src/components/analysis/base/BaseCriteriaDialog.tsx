@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { toggleInSet } from '../../../utils/array';
 import { Box, Button, Stack, Text } from '@chakra-ui/react';
 import { LuChevronDown, LuChevronUp } from 'react-icons/lu';
 import {
@@ -47,12 +48,7 @@ export function BaseCriteriaDialog({ onClose }: Props) {
   }
 
   function toggle(id: number) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setExpanded((prev) => toggleInSet(prev, id));
   }
 
   const tree = (

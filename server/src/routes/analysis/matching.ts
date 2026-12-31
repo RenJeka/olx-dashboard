@@ -2,9 +2,6 @@ import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import {
   ANALYSIS_ERRORS,
-  AUTO_CHUNK_SIZE,
-  BULLET_PREFIX,
-  DEFAULT_MODEL,
   JSON_EXPORT_INDENT,
   MANUAL_ZIP_CHUNK_SIZE,
   MAX_ANALYZE_IDS,
@@ -14,23 +11,24 @@ import {
   PREVIEW_XLSX_WIDTHS,
   isMode,
 } from '../../analysis/constants.js';
-import { requireApiKey, requireMode, requireSearch } from '../../analysis/guards.js';
+import { requireApiKey, requireMode, requireParsed, requireSearch } from '../../analysis/guards.js';
 import { resolveCriteriaThreshold, runJevMatching } from '../../analysis/jevEngine.js';
 import { ZIP_FILES, numberedFile } from '../../analysis/manualZip.js';
-import { chat } from '../../analysis/openrouter.js';
+import { runMatching } from '../../analysis/matching.js';
 import { mergeResults, parseMatchingResponse } from '../../analysis/parse.js';
 import {
   PATTERNS_EXAMPLE_JSON,
   buildChunkListings,
   buildManualZipInstructions,
-  buildMatchingPrompt,
 } from '../../analysis/prompts.js';
-import { ANALYZE_PY_PATH, chunk, descriptionMap, toPromptListing } from '../../analysis/promptData.js';
+import { ANALYZE_PY_PATH, descriptionMap, toPromptListing } from '../../analysis/promptData.js';
+import { chunk } from '../../utils.js';
 import { listAnalysisListings } from '../../db/repos/analysis.js';
 import { resolveEffectiveCriteria } from '../../analysis/baseCriteria.js';
 import { enabledGroups } from '../../analysis/criteria.js';
 import { stripHtml } from '../../analysis/text.js';
-import { BadRequestError, errorMessage } from '../../errors.js';
+import { formatBullets } from '../../bullets.js';
+import { BadRequestError } from '../../errors.js';
 import { buildXlsxBuffer } from '../../export/xlsx.js';
 import { getLogger } from '../../logger.js';
 import type { AnalysisMode, AnalyzeResponse, AnalyzedListing } from '../../types.js';
@@ -61,27 +59,7 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
       getLogger('analysis').info({ searchId: id, mode, threshold, model: response.model, usage: response.usage }, 'Jev: прогін мінусів/плюсів');
       return response;
     }
-    const descriptions = descriptionMap(listings);
-    const model = req.body.model ?? DEFAULT_MODEL;
-
-    const results: AnalyzedListing[] = [];
-    const errors: string[] = [];
-
-    for (const batch of chunk(listings, AUTO_CHUNK_SIZE)) {
-      const prompt = buildMatchingPrompt(criteria, batch.map(toPromptListing), mode);
-      try {
-        const raw = await chat([{ role: 'user', content: prompt }], {
-          model,
-          reasoning: req.body.reasoning,
-        });
-        results.push(...parseMatchingResponse(raw, descriptions, criteria));
-      } catch (err) {
-        errors.push(errorMessage(err));
-      }
-    }
-
-    const response: AnalyzeResponse = { results, errors };
-    return response;
+    return runMatching(criteria, mode, listings, req.body);
   });
 
   // Ручний пакет для безкоштовного чату: ZIP з prompt.txt + descriptions/chunk-NNN.json.
@@ -116,22 +94,18 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
   app.post<{
     Params: { id: string };
     Body: { mode?: string; raw?: string; accumulated?: AnalyzedListing[] };
-  }>('/api/searches/:id/analyze/import', async (req, reply) => {
+  }>('/api/searches/:id/analyze/import', async (req) => {
     const search = await requireSearch(Number(req.params.id));
     const mode = requireMode(req.body.mode);
-    if (!req.body.raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
+    const { raw } = req.body;
+    if (!raw) throw new BadRequestError(ANALYSIS_ERRORS.EMPTY_RESPONSE);
 
     // Усі категорії режиму (базові + власні) — для зведення синонімів до назви (вимкнені теж не шкодять).
     const criteria = (await resolveEffectiveCriteria(search)).config[mode];
     const listings = await listAnalysisListings(search.id, []);
     const descriptions = descriptionMap(listings);
 
-    let parsed: AnalyzedListing[];
-    try {
-      parsed = parseMatchingResponse(req.body.raw, descriptions, criteria);
-    } catch (err) {
-      return reply.code(400).send({ error: errorMessage(err) });
-    }
+    const parsed = requireParsed(() => parseMatchingResponse(raw, descriptions, criteria));
 
     const accumulated = Array.isArray(req.body.accumulated) ? req.body.accumulated : [];
     const merged = mergeResults(accumulated, parsed);
@@ -182,7 +156,7 @@ export async function matchingRoutes(app: FastifyInstance): Promise<void> {
       rows.map((r) => ({
         title: r.title,
         description: stripHtml(r.description),
-        criteria: r.criteria.map((c) => `${BULLET_PREFIX}${c}`).join('\n'),
+        criteria: formatBullets(r.criteria),
       })),
     );
 

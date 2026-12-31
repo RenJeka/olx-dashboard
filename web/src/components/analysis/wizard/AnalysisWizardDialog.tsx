@@ -42,13 +42,13 @@ export function AnalysisWizardDialog({ search, selectedIds, open, onClose }: Pro
     if (!open || !w.savedCriteria) return;
     if (w.step !== 1 || w.mode === w.criteriaLoadedMode) return;
     const saved = w.savedCriteria[w.mode] ?? [];
-    w.setStep(1); // ensure we stay on step 1 during load
     useAnalysisWizardStore.getState().setAvailable(saved.map((g) => g.name));
     useAnalysisWizardStore.getState().setSelected(new Set(saved.filter((g) => g.enabled).map((g) => g.name)));
     w.setCriteriaLoadedMode(w.mode);
   }, [open, w.mode, w.savedCriteria, w.step, w.criteriaLoadedMode]);
 
-  // Прив'язуємо стан майстра до пошуку при кожному відкритті діалогу.
+  // Прив'язуємо стан майстра до пошуку при кожному відкритті діалогу. Лише open і search.id: w — новий об'єкт
+  // щорендеру, а обсяг за замовчуванням рахуємо один раз — у момент прив'язки.
   useEffect(() => {
     if (!open) return;
     const prevBound = useAnalysisWizardStore.getState().boundSearchId;
@@ -56,7 +56,6 @@ export function AnalysisWizardDialog({ search, selectedIds, open, onClose }: Pro
     if (prevBound !== search.id) {
       w.setScope(w.computeDefaultScope());
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, search.id]);
 
   return (

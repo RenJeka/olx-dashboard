@@ -3,7 +3,7 @@ import { LuCircleAlert, LuCopy, LuTriangleAlert } from 'react-icons/lu';
 import { formatRelativeTime } from '../../../utils/format';
 import { copyToClipboard } from '../../../utils/clipboard';
 import { SCAN_KIND_LABELS } from '../../../constants';
-import type { LastScanInfo } from '../../../types';
+import type { LastScanInfo, ScanKind } from '../../../types';
 import { ScanWarningSummary } from './ScanWarningSummary';
 
 interface Props {
@@ -36,7 +36,7 @@ export function ActionPanelLastScan({ lastScan, verifyCandidates }: Props) {
             Останній скан: {formatRelativeTime(lastScan.started_at)}
           </Text>
           <Text textStyle="xs" color="fg.default">
-            Тип: {SCAN_KIND_LABELS[lastScan.kind] ?? lastScan.kind} • Знайдено: +{lastScan.new_count ?? 0} нових • Вимкнено: {lastScan.disabled_count ?? 0}
+            Тип: {SCAN_KIND_LABELS[lastScan.kind as ScanKind] ?? lastScan.kind} • Знайдено: +{lastScan.new_count ?? 0} нових • Вимкнено: {lastScan.disabled_count ?? 0}
           </Text>
           {lastScan.raw_found != null && lastScan.found != null && lastScan.raw_found > lastScan.found && (
             <Text textStyle="2xs" color="fg.muted">

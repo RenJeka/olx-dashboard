@@ -4,6 +4,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { Provider } from './components/ui/provider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { App } from './App';
+import { QUERY_STALE_TIME_MS } from './constants';
 
 // Дефолти кешу: у межах staleTime дані вважаються свіжими (без зайвих рефетчів), і не
 // перезавантажуємо весь список оголошень при кожному фокусі вікна. Дані оновлюються явно —
@@ -12,7 +13,7 @@ import { App } from './App';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 60_000,
+      staleTime: QUERY_STALE_TIME_MS,
       refetchOnWindowFocus: false,
     },
   },

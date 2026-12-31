@@ -63,7 +63,7 @@ async function runJev(items: ChunkListing[], descSlice: number, questions: Recor
 }
 
 /** Підпис вердикту кроку 1 (видно в UI й у `ai_relevant_reason`). */
-export function jevReason(p: number): string {
+function jevReason(p: number): string {
   return `Jev ${p.toFixed(2)}`;
 }
 

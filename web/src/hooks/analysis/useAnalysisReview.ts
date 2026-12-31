@@ -37,7 +37,7 @@ export function useAnalysisReview(searchId: number, listingById: Map<number, Lis
         id: r.id,
         criteria: r.items.filter((it) => isIncluded(r.id, it)).map((it) => it.criterion),
       })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // isIncluded залежить лише від includedOverrides (сама функція — нова щорендеру), тож у списку — вони.
     [accumulated, includedOverrides],
   );
 

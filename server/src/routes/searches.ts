@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
   runScan,
   runVerify,
@@ -21,14 +21,27 @@ import {
   updateSearch,
   type SearchInput,
 } from '../services/searches.js';
-import { errorMessage } from '../errors.js';
+import { errorMessage, HttpError } from '../errors.js';
 
 /** Запуск глибокого скану за планом без токена плану. */
 export const PLAN_TOKEN_REQUIRED = 'planToken обовʼязковий';
 
 // Помилки сервісу (404/400) відповідає глобальний обробник (routes/errorHandler.ts). Скан-роути
-// мають власний catch: збій скану вже записано в журнал у withScanRun — без подвійного запису.
+// мають власний catch (runScanRoute): збій скану вже записано в журнал у withScanRun — без подвійного запису.
 export async function searchesRoutes(app: FastifyInstance): Promise<void> {
+  /**
+   * Спільна обробка помилок скан-роутів: stdout-лог і `{ error }` з кодом `HttpError` сканера (404 — невідомий
+   * пошук, 410 — застарілий план) або 500 — збій скану (у журнал його вже записав withScanRun).
+   */
+  async function runScanRoute<T>(reply: FastifyReply, logMessage: string, run: () => Promise<T>): Promise<T | FastifyReply> {
+    try {
+      return await run();
+    } catch (err) {
+      app.log.error({ err }, logMessage);
+      return reply.code(err instanceof HttpError ? err.statusCode : 500).send({ error: errorMessage(err) });
+    }
+  }
+
   app.get('/api/searches', () => listAllSearches());
 
   app.get<{ Params: { id: string } }>('/api/searches/:id', (req) => getSearch(Number(req.params.id)));
@@ -52,18 +65,8 @@ export async function searchesRoutes(app: FastifyInstance): Promise<void> {
   // Сканування. ?deep=true — глибокий скан (батчі з паузами, до ~50 запитів).
   app.post<{ Params: { id: string }; Querystring: { deep?: string } }>(
     '/api/searches/:id/scan',
-    async (req, reply) => {
-      const id = Number(req.params.id);
-      const deep = req.query.deep === 'true';
-      try {
-        const result = await runScan(id, { deep });
-        return result;
-      } catch (err) {
-        const message = errorMessage(err);
-        app.log.error({ err }, 'Помилка сканування');
-        return reply.code(500).send({ error: message });
-      }
-    },
+    (req, reply) =>
+      runScanRoute(reply, 'Помилка сканування', () => runScan(Number(req.params.id), { deep: req.query.deep === 'true' })),
   );
 
   // Аналітична (probe) фаза двофазного глибокого скану (docs/plans/old/two-phase-deep-scan.md):
@@ -71,17 +74,10 @@ export async function searchesRoutes(app: FastifyInstance): Promise<void> {
   // звіт ScanPlan для ScanPlanReportDialog; план кешується на сервері під planToken.
   app.post<{ Params: { id: string }; Querystring: { deep?: string } }>(
     '/api/searches/:id/scan/analyze',
-    async (req, reply) => {
-      const id = Number(req.params.id);
-      try {
-        const plan = await analyzeScan(id, { deep: req.query.deep === 'true' });
-        return plan;
-      } catch (err) {
-        const message = errorMessage(err);
-        app.log.error({ err }, 'Помилка аналітичної фази глибокого скану');
-        return reply.code(500).send({ error: message });
-      }
-    },
+    (req, reply) =>
+      runScanRoute(reply, 'Помилка аналітичної фази глибокого скану', () =>
+        analyzeScan(Number(req.params.id), { deep: req.query.deep === 'true' }),
+      ),
   );
 
   // Запуск повного глибокого скану за раніше зібраним планом (без повторного зондування).
@@ -91,15 +87,7 @@ export async function searchesRoutes(app: FastifyInstance): Promise<void> {
       const id = Number(req.params.id);
       const planToken = req.body.planToken;
       if (!planToken) return reply.code(400).send({ error: PLAN_TOKEN_REQUIRED });
-      try {
-        const result = await runDeepScanFromPlan(id, planToken);
-        return result;
-      } catch (err) {
-        const message = errorMessage(err);
-        const isStale = message.includes('застарів');
-        app.log.error({ err }, 'Помилка запуску скану за планом');
-        return reply.code(isStale ? 410 : 500).send({ error: message });
-      }
+      return runScanRoute(reply, 'Помилка запуску скану за планом', () => runDeepScanFromPlan(id, planToken));
     },
   );
 
@@ -115,14 +103,7 @@ export async function searchesRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Params: { id: string } }>('/api/searches/:id/verify', async (req, reply) => {
     const id = Number(req.params.id);
     await assertSearchExists(id);
-    try {
-      const result = await runVerify(id);
-      return result;
-    } catch (err) {
-      const message = errorMessage(err);
-      app.log.error({ err }, 'Помилка verify-проходу');
-      return reply.code(500).send({ error: message });
-    }
+    return runScanRoute(reply, 'Помилка verify-проходу', () => runVerify(id));
   });
 
   // Статус останнього скану — для поллінгу прогресу глибокого скану.

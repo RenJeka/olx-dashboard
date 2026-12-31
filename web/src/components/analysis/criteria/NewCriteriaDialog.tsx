@@ -1,4 +1,5 @@
 import { useState, type RefObject } from 'react';
+import { toggleInSet } from '../../../utils/array';
 import { Button, Stack, Text } from '@chakra-ui/react';
 import { Checkbox } from '../../ui/checkbox';
 import { sortAlpha } from '../../../utils/sort';
@@ -23,12 +24,7 @@ export function NewCriteriaDialog({ portalRef, candidates, pending, onAdd, onClo
   const allChosen = chosen.size === phrases.length;
 
   function toggle(p: string) {
-    setChosen((prev) => {
-      const next = new Set(prev);
-      if (next.has(p)) next.delete(p);
-      else next.add(p);
-      return next;
-    });
+    setChosen((prev) => toggleInSet(prev, p));
   }
 
   return (
