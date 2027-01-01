@@ -30,6 +30,7 @@
   іконки **`react-icons/lu`**, клієнтський UI-стан між компонентами — **Zustand** (in-memory, `web/src/stores/`).
 - **Auth:** Google OAuth single-user gate — `@fastify/jwt` + `@fastify/cookie` + `jose`
   (`server/src/auth/`), `@react-oauth/google` (`web/src/auth/`). Allowlist email, без таблиці users.
+  Claude заходить ключем з обмеженими правами — [`docs/agent-access.md`](docs/agent-access.md).
 - **AI:** OpenRouter через звичайний `fetch` (без SDK); Excel-експорт — `exceljs` (не `xlsx`/SheetJS:
   CVE + платна модель); ZIP ручного режиму — `archiver`. `.env` — `process.loadEnvFile`, без dotenv.
 - **Логування:** pino (той самий, що у Fastify) + `pino-pretty` (dev); єдиний сервіс
@@ -80,7 +81,8 @@
 
 **Безпека:** секрети (`TURSO_AUTH_TOKEN`, `SESSION_SECRET`, `OPENROUTER_API_KEY`, `GOOGLE_CLIENT_ID`,
 `NOTION_TOKEN`…) — лише в `.env`, ніколи в код/git. `server/data/*.db` — gitignored.
-`AUTH_DISABLED=true` — лише локально.
+`AUTH_DISABLED=true` — лише локально. Новий ендпойнт закритий для ключа агента, доки його не додано в
+`server/src/auth/agentRoutes.ts` (видалень і налаштувань туди не додавати).
 
 ## Команди
 
@@ -161,6 +163,7 @@ smoke API / UI за `docs/development.md` (драбина перевірок, De
 | Які примітиви мають перероблені модулі (ручний порядок тощо)? | [`docs/module-design.md`](docs/module-design.md); принципи — `docs/development.md` → «Як проєктувати модуль» |
 | Вимоги продукту (що ✅ / ⏳), етапи, поза скоупом, ризики? | [`docs/olx-monitor-spec.md`](docs/olx-monitor-spec.md) |
 | Деплой, реліз, відкат, бекап Turso / Google OAuth? | [`docs/deploy-render-turso.md`](docs/deploy-render-turso.md), [`docs/google-oauth-setup.md`](docs/google-oauth-setup.md) |
+| Як Claude заходить у прод-API: ключ агента, права, створення, вимкнення? | [`docs/agent-access.md`](docs/agent-access.md) |
 | Що зараз: мета, стан, відкриті питання, наступний крок? | [`docs/current.md`](docs/current.md) |
 | Що в роботі / бекло? | [`docs/plans/`](docs/plans/) (активні плани), [`docs/parking.md`](docs/parking.md) (відкладене, `P-NNN`) |
 | Де зупинилась попередня сесія (рішення, глухі кути, деталі)? | [`docs/handoffs/`](docs/handoffs/) — найсвіжіший за датою в імені |

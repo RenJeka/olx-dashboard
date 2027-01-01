@@ -45,8 +45,13 @@ await check('API /health', async () => {
 
 await check('API без сесії закритий (гейт авторизації)', async () => {
   const res = await get(`${api}/api/searches`);
-  if (res.status === 200) throw new Error('HTTP 200 — дані віддаються без входу (AUTH_DISABLED?)');
+  if (res.status === 200) throw new Error('HTTP 200 — дані віддаються без входу (AUTH_DISABLED? чи запуск із середовища Claude, де проксі додає ключ агента?)');
   expectStatus(res, 401);
+});
+
+await check('API з чужим ключем агента закритий', async () => {
+  const headers = { Authorization: `Bearer olx_agent_${'0'.repeat(64)}` };
+  expectStatus(await get(`${api}/api/searches`, { headers }), 401);
 });
 
 await check('CORS для фронту', async () => {

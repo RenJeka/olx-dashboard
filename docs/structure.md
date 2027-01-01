@@ -42,6 +42,7 @@ olx-dashboard/
 │   ├── module-design.md              # каталог примітивів перероблених модулів (принципи — development.md §8)
 │   ├── refactor-audit/audit.md       # знімок аудиту універсальності модулів (історія рішень для module-design.md)
 │   ├── deploy-render-turso.md        # покроковий деплой Render + Turso
+│   ├── agent-access.md               # ключ агента: доступ Claude до прод-API
 │   ├── google-oauth-setup.md         # налаштування Google OAuth
 │   ├── olx-graphql-fields-reference.md # довідник усіх полів GraphQL-відповіді (introspection вимкнено)
 │   ├── structure.md                  # цей файл
@@ -77,6 +78,10 @@ olx-dashboard/
 │       ├── auth/             # Google OAuth «ворота» single-user (docs/plans/old/google-oauth-gate.md)
 │       │   ├── config.ts     # env: GOOGLE_CLIENT_ID/ALLOWED_EMAILS/SESSION_SECRET, кукі-флаги, isAuthDisabled, assertAuthConfigured (fail-fast)
 │       │   ├── plugin.ts     # fastify-plugin (non-encapsulated): @fastify/cookie+@fastify/jwt, verifyGoogleIdToken (google-auth-library), глобальний onRequest-замок /api/*
+│       │   ├── agentKey.ts   # ключ агента: Bearer → хеш → дозволений маршрут → ліміт (docs/agent-access.md)
+│       │   ├── agentRoutes.ts # білий список маршрутів ключа агента, зокрема платних AI
+│       │   ├── constants.ts  # префікс, ліміти й тексти відмов ключа агента
+│       │   ├── rateLimit.ts  # createRateLimiter — лічильник за вікно часу в пам'яті процесу
 │       │   └── routes.ts     # POST /api/auth/google (verify→allowlist→сесійна кукі), GET /api/auth/me, POST /api/auth/logout
 │       ├── types/            # доменні типи (core, listings, scan, analysis) за принципом DDD
 │       │   ├── core.ts       # базові сутності (SearchConfig, Project, фільтри)

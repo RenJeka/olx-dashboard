@@ -1,11 +1,12 @@
 // Auth-plugin: реєструє cookie+jwt на КОРЕНЕВОМУ інстансі (через fastify-plugin, без
 // інкапсуляції — інакше глобальний хук/декоратори не побачать сусідні роути) і ставить
-// onRequest-замок на всі /api/* окрім /api/auth/* та /health.
+// onRequest-замок на всі /api/* окрім /api/auth/* та /health. Замок відчиняє сесія або ключ агента (agentKey.ts).
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import fastifyCookie from '@fastify/cookie';
 import fastifyJwt from '@fastify/jwt';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { agentKeyState, createAgentGate, readAgentKey } from './agentKey.js';
 import {
   SESSION_COOKIE_NAME,
   getGoogleClientId,
@@ -101,11 +102,22 @@ async function authPluginImpl(app: FastifyInstance): Promise<void> {
     return email;
   });
 
-  // Глобальний замок: пропускаємо CORS-preflight, /health і /api/auth/*; решта /api/* — лише з сесією.
+  const agentState = agentKeyState();
+  if (agentState === 'on') app.log.info('Вхід за ключем агента увімкнено.');
+  else if (agentState !== 'off') app.log.warn({ agentState }, 'Ключ агента не діє: перевірте AGENT_KEY_HASH і AGENT_KEY_EXPIRES.');
+  const checkAgentKey = createAgentGate();
+
+  // Глобальний замок: пропускаємо CORS-preflight, /health і /api/auth/*; решта /api/* — лише з сесією
+  // або з ключем агента (той має власний білий список маршрутів). Запит із ключем на сесію не відкочується.
   app.addHook('onRequest', async (request: FastifyRequest, reply) => {
     if (request.method === 'OPTIONS') return;
     const path = gatePath(request);
     if (!requiresSession(path)) return;
+    const agentKey = readAgentKey(request);
+    if (agentKey) {
+      checkAgentKey(request, agentKey);
+      return;
+    }
     try {
       await request.jwtVerify();
     } catch (err) {
