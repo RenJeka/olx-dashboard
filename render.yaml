@@ -41,6 +41,10 @@ services:
         sync: false
       - key: REDIS_URL # опційно: кеш пошуку в описі (Redis Cloud Free, Frankfurt)
         sync: false
+      - key: AGENT_KEY_HASH # опційно: SHA-256 ключа агента (docs/agent-access.md); порожньо — вхід за ключем вимкнено
+        sync: false
+      - key: AGENT_KEY_EXPIRES # опційно: дата РРРР-ММ-ДД, з якої ключ агента не діє
+        sync: false
       - key: AUTH_COOKIE_SECURE
         sync: false
       - key: AUTH_DISABLED # заданий, але не `true` (smoke: API без сесії → 401); на проді не потрібен

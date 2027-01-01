@@ -38,6 +38,16 @@ export function getSessionSecret(): string | null {
   return process.env.SESSION_SECRET?.trim() || null;
 }
 
+/** SHA-256 (hex) ключа агента — сам ключ сервер не знає (docs/agent-access.md). Порожньо → вхід за ключем вимкнено. */
+export function getAgentKeyHash(): string | null {
+  return process.env.AGENT_KEY_HASH?.trim().toLowerCase() || null;
+}
+
+/** Дата YYYY-MM-DD (початок дня, UTC), з якої ключ агента вже не діє. Без неї ключ не працює. */
+export function getAgentKeyExpires(): string | null {
+  return process.env.AGENT_KEY_EXPIRES?.trim() || null;
+}
+
 /** Allowlist email (comma-sep) — кого пускаємо. Нормалізовано: lowercase + trim. */
 export function getAllowedEmails(): string[] {
   return (process.env.ALLOWED_EMAILS ?? '')

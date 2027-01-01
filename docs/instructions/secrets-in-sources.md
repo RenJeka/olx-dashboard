@@ -20,7 +20,7 @@ source: перенесено з харнесу youtrack; хендофи 2026-09-
 - Файл із секретом опинився в репо — `*.env` і `.env.*` уже в `.gitignore`; перенести файл у теку
   ключів агента (вище).
 - Перед комітом — пошук маркерів по змінених файлах: `rnd_`, `sk-or-`, `GOCSPX-`, `ghp_`,
-  `github_pat_`, `eyJ` (JWT, токени Turso), `PRIVATE KEY`, `TURSO_AUTH_TOKEN=`, `SESSION_SECRET=`,
+  `github_pat_`, `olx_agent_`, `eyJ` (JWT, токени Turso), `PRIVATE KEY`, `TURSO_AUTH_TOKEN=`, `SESSION_SECRET=`,
   `OPENROUTER_API_KEY=`, `password`, `пароль`, `token=`.
 
 ## Чого не робити
