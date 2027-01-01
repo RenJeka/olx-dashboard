@@ -53,6 +53,8 @@
 - [one-click-analysis](plans/one-click-analysis.md) — аналіз пошуку за один клік і точніша автокатегорія
   ([P-018](parking.md), [P-020](parking.md)): є лише план, коду немає; чекає відповідей людини на розділ «Питання до
   людини» (схема БД, варіант категорії, ліміти вартості). Стан — у [хендофі](handoffs/2026-11-16-one-click-analysis-plan.md).
+- [claude-reviewed-run](plans/claude-reviewed-run.md) — кінцева мета: найкращі лоти одним запитом (прогін «за 1 клік» +
+  перевірка Claude + скіл); лише план, чекає рішень людини з розділу «Рішення людини».
 - [redis-description-search-cache](plans/redis-description-search-cache.md) — кеш тексту для пошуку в описі
   ([P-011](parking.md)): стан — у шапці плану.
 
